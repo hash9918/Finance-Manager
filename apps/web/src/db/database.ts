@@ -2,6 +2,7 @@ import Dexie, { type Table } from 'dexie';
 import type {
   Budget,
   Category,
+  RecurringRule,
   SyncEntity,
   SyncOperation,
   Transaction,
@@ -25,23 +26,16 @@ export interface SyncMetaRecord {
   lastSyncAt: string | null;
 }
 
-export interface RecurringRuleRecord {
-  id: string;
-  userId: string;
-  nextRunAt: string;
-  deletedAt: string | null;
-  updatedAt: string;
-}
-
 export interface LocalTransaction extends Transaction {
   syncState?: 'pending' | 'synced';
+  occurrenceKey?: string;
 }
 
 export class FinManagerDB extends Dexie {
   categories!: Table<Category, string>;
   transactions!: Table<LocalTransaction, string>;
   budgets!: Table<Budget, string>;
-  recurringRules!: Table<RecurringRuleRecord, string>;
+  recurringRules!: Table<RecurringRule, string>;
   outbox!: Table<OutboxEntry, string>;
   syncMeta!: Table<SyncMetaRecord, string>;
 
@@ -91,6 +85,19 @@ export class FinManagerDB extends Dexie {
       budgets:
         'id, userId, categoryId, month, isRecurringMonthly, deletedAt, updatedAt, [userId+deletedAt], [userId+updatedAt]',
       recurringRules: 'id, userId, nextRunAt, deletedAt, updatedAt',
+      outbox: 'opId, entity, entityId, operation, createdAt, attempts',
+      syncMeta: 'key',
+    });
+
+    // Schema v4: Full recurringRules indexes and transaction occurrenceKey for idempotency
+    this.version(4).stores({
+      categories: 'id, userId, type, deletedAt, updatedAt, [userId+deletedAt], [userId+updatedAt]',
+      transactions:
+        'id, userId, categoryId, type, paymentMode, occurredAt, occurrenceKey, deletedAt, updatedAt, [userId+occurredAt], [userId+deletedAt], [userId+updatedAt]',
+      budgets:
+        'id, userId, categoryId, month, isRecurringMonthly, deletedAt, updatedAt, [userId+deletedAt], [userId+updatedAt]',
+      recurringRules:
+        'id, userId, nextRunAt, isPaused, deletedAt, updatedAt, [userId+deletedAt], [userId+updatedAt]',
       outbox: 'opId, entity, entityId, operation, createdAt, attempts',
       syncMeta: 'key',
     });

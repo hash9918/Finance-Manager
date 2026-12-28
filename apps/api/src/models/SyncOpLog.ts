@@ -29,7 +29,7 @@ const syncOpLogSchema = new Schema<SyncOpLogDocument>(
     },
     entity: {
       type: String,
-      enum: ['category', 'transaction', 'budget'],
+      enum: ['category', 'transaction', 'budget', 'recurringRule'],
       required: true,
     },
     entityId: {

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import {
   CreateBudgetSchema,
   CreateCategorySchema,
+  CreateRecurringRuleSchema,
   CreateTransactionSchema,
   SyncPullQuerySchema,
   SyncPushRequestSchema,
@@ -12,6 +13,7 @@ import { AppError } from '../middleware/errorHandler.js';
 import { createRequireAuth } from '../middleware/requireAuth.js';
 import { BudgetModel, toBudgetDTO } from '../models/Budget.js';
 import { CategoryModel, toCategoryDTO } from '../models/Category.js';
+import { RecurringRuleModel, toRecurringRuleDTO } from '../models/RecurringRule.js';
 import { getCurrentServerSeq, nextServerSeq } from '../models/SyncCounter.js';
 import { SyncOpLogModel } from '../models/SyncOpLog.js';
 import { toTransactionDTO, TransactionModel } from '../models/Transaction.js';
@@ -341,6 +343,160 @@ export function createSyncRouter(jwtAccessSecret: string): Router {
               status: 'applied',
               serverSeq: seq,
             });
+          } else if (op.entity === 'recurringRule') {
+            const existing = await RecurringRuleModel.findById(op.entityId);
+            if (existing && existing.userId !== userId) {
+              results.push({
+                opId: op.opId,
+                entity: op.entity,
+                entityId: op.entityId,
+                status: 'error',
+                error: 'Recurring rule not found',
+              });
+              continue;
+            }
+
+            if (existing && existing.updatedAt.getTime() > clientUpdatedAt.getTime()) {
+              await SyncOpLogModel.create({
+                userId,
+                opId: op.opId,
+                entity: op.entity,
+                entityId: op.entityId,
+                status: 'conflict_ignored',
+                serverSeq: existing.serverSeq,
+              });
+              results.push({
+                opId: op.opId,
+                entity: op.entity,
+                entityId: op.entityId,
+                status: 'conflict_ignored',
+                serverSeq: existing.serverSeq,
+              });
+              continue;
+            }
+
+            if (op.operation === 'delete') {
+              if (!existing) {
+                const seq = await getCurrentServerSeq(userId);
+                await SyncOpLogModel.create({
+                  userId,
+                  opId: op.opId,
+                  entity: op.entity,
+                  entityId: op.entityId,
+                  status: 'applied',
+                  serverSeq: seq,
+                });
+                results.push({
+                  opId: op.opId,
+                  entity: op.entity,
+                  entityId: op.entityId,
+                  status: 'applied',
+                  serverSeq: seq,
+                });
+                continue;
+              }
+              const seq = await nextServerSeq(userId);
+              existing.deletedAt = clientUpdatedAt;
+              existing.serverSeq = seq;
+              existing.updatedAt = clientUpdatedAt;
+              await existing.save({ timestamps: false });
+
+              await SyncOpLogModel.create({
+                userId,
+                opId: op.opId,
+                entity: op.entity,
+                entityId: op.entityId,
+                status: 'applied',
+                serverSeq: seq,
+              });
+              results.push({
+                opId: op.opId,
+                entity: op.entity,
+                entityId: op.entityId,
+                status: 'applied',
+                serverSeq: seq,
+              });
+              continue;
+            }
+
+            const parsed = CreateRecurringRuleSchema.safeParse({
+              ...op.payload,
+              id: op.entityId,
+            });
+            if (!parsed.success) {
+              results.push({
+                opId: op.opId,
+                entity: op.entity,
+                entityId: op.entityId,
+                status: 'error',
+                error: 'Invalid recurring rule payload',
+              });
+              continue;
+            }
+
+            const nextRunAt =
+              typeof op.payload['nextRunAt'] === 'string'
+                ? op.payload['nextRunAt']
+                : parsed.data.startDate;
+
+            const seq = await nextServerSeq(userId);
+            if (existing) {
+              existing.type = parsed.data.type;
+              existing.amountMinor = parsed.data.amountMinor;
+              existing.currency = parsed.data.currency;
+              existing.categoryId = parsed.data.categoryId;
+              existing.paymentMode = parsed.data.paymentMode;
+              existing.description = parsed.data.description;
+              existing.tags = parsed.data.tags;
+              existing.frequency = parsed.data.frequency;
+              existing.interval = parsed.data.interval;
+              existing.startDate = parsed.data.startDate;
+              existing.endDate = parsed.data.endDate;
+              existing.nextRunAt = nextRunAt;
+              existing.isPaused = parsed.data.isPaused;
+              existing.deletedAt = null;
+              existing.serverSeq = seq;
+              existing.updatedAt = clientUpdatedAt;
+              await existing.save({ timestamps: false });
+            } else {
+              await new RecurringRuleModel({
+                _id: op.entityId,
+                userId,
+                type: parsed.data.type,
+                amountMinor: parsed.data.amountMinor,
+                currency: parsed.data.currency,
+                categoryId: parsed.data.categoryId,
+                paymentMode: parsed.data.paymentMode,
+                description: parsed.data.description,
+                tags: parsed.data.tags,
+                frequency: parsed.data.frequency,
+                interval: parsed.data.interval,
+                startDate: parsed.data.startDate,
+                endDate: parsed.data.endDate,
+                nextRunAt,
+                isPaused: parsed.data.isPaused,
+                serverSeq: seq,
+                deletedAt: null,
+                createdAt: new Date(op.createdAt),
+                updatedAt: clientUpdatedAt,
+              }).save({ timestamps: false });
+            }
+
+            await SyncOpLogModel.create({
+              userId,
+              opId: op.opId,
+              entity: op.entity,
+              entityId: op.entityId,
+              status: 'applied',
+              serverSeq: seq,
+            });
+            results.push({
+              opId: op.opId,
+              entity: op.entity,
+              entityId: op.entityId,
+              status: 'applied',
+              serverSeq: seq,
+            });
           } else {
             // Transaction op
             const existing = await TransactionModel.findById(op.entityId);
@@ -536,7 +692,7 @@ export function createSyncRouter(jwtAccessSecret: string): Router {
         await backfillMissingServerSeq(userId);
       }
 
-      const [categories, transactions, budgets] = await Promise.all([
+      const [categories, transactions, budgets, recurringRules] = await Promise.all([
         CategoryModel.find({ userId, serverSeq: { $gt: cursor } })
           .sort({ serverSeq: 1 })
           .limit(limit),
@@ -546,6 +702,9 @@ export function createSyncRouter(jwtAccessSecret: string): Router {
         BudgetModel.find({ userId, serverSeq: { $gt: cursor } })
           .sort({ serverSeq: 1 })
           .limit(limit),
+        RecurringRuleModel.find({ userId, serverSeq: { $gt: cursor } })
+          .sort({ serverSeq: 1 })
+          .limit(limit),
       ]);
 
       // Cap nextCursor at the minimum lastSeq of any truncated collection so higher-seq
@@ -553,7 +712,11 @@ export function createSyncRouter(jwtAccessSecret: string): Router {
       const catLast = categories.length === limit ? (categories[categories.length - 1]?.serverSeq ?? Infinity) : Infinity;
       const txLast = transactions.length === limit ? (transactions[transactions.length - 1]?.serverSeq ?? Infinity) : Infinity;
       const budgetLast = budgets.length === limit ? (budgets[budgets.length - 1]?.serverSeq ?? Infinity) : Infinity;
-      const safeCap = Math.min(catLast, txLast, budgetLast);
+      const ruleLast =
+        recurringRules.length === limit
+          ? (recurringRules[recurringRules.length - 1]?.serverSeq ?? Infinity)
+          : Infinity;
+      const safeCap = Math.min(catLast, txLast, budgetLast, ruleLast);
       const hasMore = Number.isFinite(safeCap);
 
       const boundedCategories = hasMore
@@ -565,6 +728,9 @@ export function createSyncRouter(jwtAccessSecret: string): Router {
       const boundedBudgets = hasMore
         ? budgets.filter((b) => b.serverSeq <= safeCap)
         : budgets;
+      const boundedRules = hasMore
+        ? recurringRules.filter((r) => r.serverSeq <= safeCap)
+        : recurringRules;
 
       let nextCursor = cursor;
       for (const c of boundedCategories) {
@@ -576,6 +742,9 @@ export function createSyncRouter(jwtAccessSecret: string): Router {
       for (const b of boundedBudgets) {
         if (b.serverSeq > nextCursor) nextCursor = b.serverSeq;
       }
+      for (const r of boundedRules) {
+        if (r.serverSeq > nextCursor) nextCursor = r.serverSeq;
+      }
 
       res.status(200).json({
         cursor: nextCursor,
@@ -583,6 +752,7 @@ export function createSyncRouter(jwtAccessSecret: string): Router {
           categories: boundedCategories.map(toCategoryDTO),
           transactions: boundedTransactions.map(toTransactionDTO),
           budgets: boundedBudgets.map(toBudgetDTO),
+          recurringRules: boundedRules.map(toRecurringRuleDTO),
         },
         hasMore,
       });

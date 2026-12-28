@@ -24,6 +24,7 @@ export interface AuthRouterConfig {
   corsOrigin: string;
   isProd: boolean;
   isTest: boolean;
+  cookieSameSite?: 'lax' | 'none' | 'strict';
   googleClientId?: string;
   googleClientSecret?: string;
   googleCallbackUrl?: string;
@@ -84,7 +85,7 @@ export function createAuthRouter(config: AuthRouterConfig): Router {
         user._id,
         config.jwtAccessSecret,
       );
-      setAuthCookies(res, accessToken, refreshToken, config.isProd);
+      setAuthCookies(res, accessToken, refreshToken, config.isProd, config.cookieSameSite);
 
       res.status(201).json({ user: toUserProfile(user) });
     } catch (err) {
@@ -110,7 +111,7 @@ export function createAuthRouter(config: AuthRouterConfig): Router {
         user._id,
         config.jwtAccessSecret,
       );
-      setAuthCookies(res, accessToken, refreshToken, config.isProd);
+      setAuthCookies(res, accessToken, refreshToken, config.isProd, config.cookieSameSite);
 
       res.status(200).json({ user: toUserProfile(user) });
     } catch (err) {
@@ -126,12 +127,18 @@ export function createAuthRouter(config: AuthRouterConfig): Router {
       }
 
       const result = await rotateRefreshToken(rawRefreshToken, config.jwtAccessSecret);
-      setAuthCookies(res, result.accessToken, result.refreshToken, config.isProd);
+      setAuthCookies(
+        res,
+        result.accessToken,
+        result.refreshToken,
+        config.isProd,
+        config.cookieSameSite,
+      );
 
       res.status(200).json({ user: toUserProfile(result.user) });
     } catch (err) {
       if (err instanceof AppError && err.statusCode === 401) {
-        clearAuthCookies(res, config.isProd);
+        clearAuthCookies(res, config.isProd, config.cookieSameSite);
       }
       next(err);
     }
@@ -143,7 +150,7 @@ export function createAuthRouter(config: AuthRouterConfig): Router {
       if (rawRefreshToken) {
         await revokeRefreshTokenFamily(rawRefreshToken);
       }
-      clearAuthCookies(res, config.isProd);
+      clearAuthCookies(res, config.isProd, config.cookieSameSite);
       res.status(200).json({ ok: true });
     } catch (err) {
       next(err);
@@ -273,7 +280,7 @@ export function createAuthRouter(config: AuthRouterConfig): Router {
         user._id,
         config.jwtAccessSecret,
       );
-      setAuthCookies(res, accessToken, refreshToken, config.isProd);
+      setAuthCookies(res, accessToken, refreshToken, config.isProd, config.cookieSameSite);
 
       res.redirect(302, `${config.corsOrigin}/`);
     } catch (err) {

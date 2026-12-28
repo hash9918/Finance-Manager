@@ -8,6 +8,7 @@ export default defineConfig({
     VitePWA({
       registerType: 'prompt',
       includeAssets: [
+        'offline.html',
         'icons/favicon.svg',
         'icons/apple-touch-icon.png',
         'icons/icon-192.png',
@@ -46,14 +47,39 @@ export default defineConfig({
         ],
       },
       workbox: {
+        cleanupOutdatedCaches: true,
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
         navigateFallback: '/index.html',
+        runtimeCaching: [
+          {
+            urlPattern: /^https:\/\/cdn\.jsdelivr\.net\/npm\/tesseract\.js.*|.*traineddata(\.gz)?$/,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'tesseract-ocr-cache',
+              expiration: {
+                maxEntries: 10,
+                maxAgeSeconds: 30 * 24 * 60 * 60,
+              },
+            },
+          },
+        ],
       },
       devOptions: {
         enabled: false,
       },
     }),
   ],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'vendor-react': ['react', 'react-dom', 'react-router-dom', '@tanstack/react-query'],
+          'vendor-motion': ['framer-motion', 'lucide-react', 'sonner'],
+          'vendor-dexie': ['dexie', 'dexie-react-hooks'],
+        },
+      },
+    },
+  },
   server: {
     port: 5173,
     proxy: {

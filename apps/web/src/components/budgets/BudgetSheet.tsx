@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   CURRENCY_CONFIG,
@@ -14,6 +14,7 @@ import {
   useDeleteBudget,
   useUpdateBudget,
 } from '../../hooks/useBudgets';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { CategoryIcon } from '../ui/CategoryIcon';
 
 interface BudgetSheetProps {
@@ -44,6 +45,9 @@ export function BudgetSheet({
   const [categoryId, setCategoryId] = useState<string | null>(defaultCategoryId);
   const [limitRaw, setLimitRaw] = useState('');
   const [isRecurringMonthly, setIsRecurringMonthly] = useState(true);
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  useFocusTrap(open, dialogRef);
 
   const expenseCategories = categories.filter((c) => c.type === 'expense' || c.type === 'both');
 
@@ -132,6 +136,7 @@ export function BudgetSheet({
           />
 
           <motion.div
+            ref={dialogRef}
             initial={{ opacity: 0, y: 36, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 36, scale: 0.98 }}

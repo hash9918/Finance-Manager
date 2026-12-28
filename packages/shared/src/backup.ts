@@ -61,10 +61,13 @@ export const BackupPayloadSchema = z.object({
     email: z.string().email().optional(),
     defaultCurrency: CurrencyCodeSchema.default('INR'),
   }),
-  categories: z.array(BackupCategorySchema),
-  transactions: z.array(BackupTransactionSchema),
-  budgets: z.array(BackupBudgetSchema).default([]),
-  recurringRules: z.array(z.record(z.string(), z.unknown())).default([]),
+  categories: z.array(BackupCategorySchema).max(500, 'Too many categories in backup'),
+  transactions: z.array(BackupTransactionSchema).max(50_000, 'Too many transactions in backup'),
+  budgets: z.array(BackupBudgetSchema).max(500, 'Too many budgets in backup').default([]),
+  recurringRules: z
+    .array(z.record(z.string(), z.unknown()))
+    .max(500, 'Too many recurring rules in backup')
+    .default([]),
 });
 export type BackupPayload = z.infer<typeof BackupPayloadSchema>;
 

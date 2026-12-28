@@ -111,11 +111,14 @@ export async function revokeRefreshTokenFamily(rawRefreshToken: string): Promise
   );
 }
 
-function baseCookieOptions(isProd: boolean): CookieOptions {
+function baseCookieOptions(
+  isProd: boolean,
+  sameSite: 'lax' | 'none' | 'strict' = 'lax',
+): CookieOptions {
   return {
     httpOnly: true,
-    secure: isProd,
-    sameSite: 'lax',
+    secure: isProd || sameSite === 'none',
+    sameSite,
   };
 }
 
@@ -124,8 +127,9 @@ export function setAuthCookies(
   accessToken: string,
   refreshToken: string,
   isProd: boolean,
+  sameSite: 'lax' | 'none' | 'strict' = 'lax',
 ): void {
-  const base = baseCookieOptions(isProd);
+  const base = baseCookieOptions(isProd, sameSite);
 
   res.cookie(ACCESS_COOKIE_NAME, accessToken, {
     ...base,
@@ -140,8 +144,12 @@ export function setAuthCookies(
   });
 }
 
-export function clearAuthCookies(res: Response, isProd: boolean): void {
-  const base = baseCookieOptions(isProd);
+export function clearAuthCookies(
+  res: Response,
+  isProd: boolean,
+  sameSite: 'lax' | 'none' | 'strict' = 'lax',
+): void {
+  const base = baseCookieOptions(isProd, sameSite);
 
   res.clearCookie(ACCESS_COOKIE_NAME, { ...base, path: '/' });
   res.clearCookie(REFRESH_COOKIE_NAME, { ...base, path: '/api/auth' });

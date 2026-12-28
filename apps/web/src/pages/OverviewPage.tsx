@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { Download, FolderKanban, Trash2 } from 'lucide-react';
+import { CalendarClock, Download, FolderKanban, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { HeroBento } from '../components/overview/HeroBento';
@@ -63,6 +63,13 @@ export function OverviewPage() {
         </div>
 
         <div className="flex items-center gap-2">
+          <Link
+            to="/recurring"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-subtle bg-card px-3 py-1.5 text-xs font-medium text-muted transition-colors hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+          >
+            <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Recurring</span>
+          </Link>
           <Link
             to="/portability"
             className="inline-flex items-center gap-1.5 rounded-xl border border-subtle bg-card px-3 py-1.5 text-xs font-medium text-muted transition-colors hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"

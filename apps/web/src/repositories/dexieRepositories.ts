@@ -5,16 +5,24 @@ import {
   type Category,
   type CreateBudgetInput,
   type CreateCategoryInput,
+  type CreateRecurringRuleInput,
   type CreateTransactionInput,
   type PaginatedTransactions,
+  type RecurringRule,
   type Transaction,
   type TransactionListQuery,
   type UpdateBudgetInput,
   type UpdateCategoryInput,
+  type UpdateRecurringRuleInput,
   type UpdateTransactionInput,
 } from '@finmanager/shared';
 import { db, type FinManagerDB, type LocalTransaction, type OutboxEntry } from '../db/database';
-import type { BudgetRepository, CategoryRepository, TransactionRepository } from './types';
+import type {
+  BudgetRepository,
+  CategoryRepository,
+  RecurringRuleRepository,
+  TransactionRepository,
+} from './types';
 
 function readCurrentUserId(): string {
   if (typeof window === 'undefined') {
@@ -544,6 +552,177 @@ export function createDexieBudgetRepository(
         const op: OutboxEntry = {
           opId: ulid(),
           entity: 'budget',
+          entityId: id,
+          operation: 'delete',
+          payload: {},
+          clientUpdatedAt: now,
+          createdAt: now,
+          attempts: 0,
+          lastError: null,
+        };
+
+        await database.outbox.add(op);
+      });
+
+      notifyLocalWrite();
+    },
+  };
+}
+
+export function createDexieRecurringRuleRepository(
+  database: FinManagerDB = db,
+  getUserId: () => string = readCurrentUserId,
+): RecurringRuleRepository {
+  return {
+    async list(): Promise<RecurringRule[]> {
+      const userId = getUserId();
+      const rows = await database.recurringRules.where('userId').equals(userId).toArray();
+      return rows.filter((r) => r.deletedAt === null);
+    },
+
+    async create(input: CreateRecurringRuleInput): Promise<RecurringRule> {
+      const userId = getUserId();
+      const id = input.id ?? ulid();
+      const now = new Date().toISOString();
+
+      const record: RecurringRule = {
+        id,
+        userId,
+        type: input.type,
+        amountMinor: input.amountMinor,
+        currency: input.currency ?? 'INR',
+        categoryId: input.categoryId,
+        paymentMode: input.paymentMode ?? 'UPI',
+        description: input.description ?? '',
+        tags: input.tags ?? [],
+        frequency: input.frequency,
+        interval: input.interval ?? 1,
+        startDate: input.startDate,
+        endDate: input.endDate ?? null,
+        nextRunAt: input.startDate,
+        isPaused: input.isPaused ?? false,
+        createdAt: now,
+        updatedAt: now,
+        deletedAt: null,
+      };
+
+      const op: OutboxEntry = {
+        opId: ulid(),
+        entity: 'recurringRule',
+        entityId: id,
+        operation: 'upsert',
+        payload: {
+          type: record.type,
+          amountMinor: record.amountMinor,
+          currency: record.currency,
+          categoryId: record.categoryId,
+          paymentMode: record.paymentMode,
+          description: record.description,
+          tags: record.tags,
+          frequency: record.frequency,
+          interval: record.interval,
+          startDate: record.startDate,
+          endDate: record.endDate,
+          nextRunAt: record.nextRunAt,
+          isPaused: record.isPaused,
+        },
+        clientUpdatedAt: now,
+        createdAt: now,
+        attempts: 0,
+        lastError: null,
+      };
+
+      await database.transaction('rw', [database.recurringRules, database.outbox], async () => {
+        await database.recurringRules.put(record);
+        await database.outbox.add(op);
+      });
+
+      notifyLocalWrite();
+      return record;
+    },
+
+    async update(id: string, input: UpdateRecurringRuleInput): Promise<RecurringRule> {
+      const userId = getUserId();
+      const now = new Date().toISOString();
+      let updated!: RecurringRule;
+
+      await database.transaction('rw', [database.recurringRules, database.outbox], async () => {
+        const existing = await database.recurringRules.get(id);
+        if (!existing || existing.deletedAt !== null || existing.userId !== userId) {
+          throw new Error('Recurring rule not found');
+        }
+
+        updated = {
+          ...existing,
+          type: input.type ?? existing.type,
+          amountMinor: input.amountMinor ?? existing.amountMinor,
+          currency: input.currency ?? existing.currency,
+          categoryId: input.categoryId ?? existing.categoryId,
+          paymentMode: input.paymentMode ?? existing.paymentMode,
+          description: input.description ?? existing.description,
+          tags: input.tags ?? existing.tags,
+          frequency: input.frequency ?? existing.frequency,
+          interval: input.interval ?? existing.interval,
+          startDate: input.startDate ?? existing.startDate,
+          endDate: input.endDate !== undefined ? input.endDate : existing.endDate,
+          nextRunAt: input.nextRunAt ?? existing.nextRunAt,
+          isPaused: input.isPaused ?? existing.isPaused,
+          updatedAt: now,
+        };
+
+        const op: OutboxEntry = {
+          opId: ulid(),
+          entity: 'recurringRule',
+          entityId: id,
+          operation: 'upsert',
+          payload: {
+            type: updated.type,
+            amountMinor: updated.amountMinor,
+            currency: updated.currency,
+            categoryId: updated.categoryId,
+            paymentMode: updated.paymentMode,
+            description: updated.description,
+            tags: updated.tags,
+            frequency: updated.frequency,
+            interval: updated.interval,
+            startDate: updated.startDate,
+            endDate: updated.endDate,
+            nextRunAt: updated.nextRunAt,
+            isPaused: updated.isPaused,
+          },
+          clientUpdatedAt: now,
+          createdAt: now,
+          attempts: 0,
+          lastError: null,
+        };
+
+        await database.recurringRules.put(updated);
+        await database.outbox.add(op);
+      });
+
+      notifyLocalWrite();
+      return updated;
+    },
+
+    async remove(id: string): Promise<void> {
+      const userId = getUserId();
+      const now = new Date().toISOString();
+
+      await database.transaction('rw', [database.recurringRules, database.outbox], async () => {
+        const existing = await database.recurringRules.get(id);
+        if (!existing || existing.deletedAt !== null || existing.userId !== userId) {
+          throw new Error('Recurring rule not found');
+        }
+
+        await database.recurringRules.put({
+          ...existing,
+          deletedAt: now,
+          updatedAt: now,
+        });
+
+        const op: OutboxEntry = {
+          opId: ulid(),
+          entity: 'recurringRule',
           entityId: id,
           operation: 'delete',
           payload: {},

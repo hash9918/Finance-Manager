@@ -148,7 +148,14 @@ export async function pullChanges(database: FinManagerDB = db): Promise<void> {
 
     await database.transaction(
       'rw',
-      [database.categories, database.transactions, database.budgets, database.outbox, database.syncMeta],
+      [
+        database.categories,
+        database.transactions,
+        database.budgets,
+        database.recurringRules,
+        database.outbox,
+        database.syncMeta,
+      ],
       async () => {
         const pendingOps = await database.outbox.toArray();
         const pendingEntityIds = new Set(pendingOps.map((o) => o.entityId));
@@ -183,6 +190,17 @@ export async function pullChanges(database: FinManagerDB = db): Promise<void> {
             new Date(incoming.updatedAt).getTime() >= new Date(local.updatedAt).getTime()
           ) {
             await database.budgets.put(incoming);
+          }
+        }
+
+        for (const incoming of res.changes.recurringRules ?? []) {
+          if (pendingEntityIds.has(incoming.id)) continue;
+          const local = await database.recurringRules.get(incoming.id);
+          if (
+            !local ||
+            new Date(incoming.updatedAt).getTime() >= new Date(local.updatedAt).getTime()
+          ) {
+            await database.recurringRules.put(incoming);
           }
         }
 

@@ -3,12 +3,15 @@ import type {
   Category,
   CreateBudgetInput,
   CreateCategoryInput,
+  CreateRecurringRuleInput,
   CreateTransactionInput,
   PaginatedTransactions,
+  RecurringRule,
   Transaction,
   TransactionListQuery,
   UpdateBudgetInput,
   UpdateCategoryInput,
+  UpdateRecurringRuleInput,
   UpdateTransactionInput,
 } from '@finmanager/shared';
 
@@ -37,5 +40,12 @@ export interface BudgetRepository {
   getById(id: string): Promise<Budget>;
   create(input: CreateBudgetInput): Promise<Budget>;
   update(id: string, input: UpdateBudgetInput): Promise<Budget>;
+  remove(id: string): Promise<void>;
+}
+
+export interface RecurringRuleRepository {
+  list(): Promise<RecurringRule[]>;
+  create(input: CreateRecurringRuleInput): Promise<RecurringRule>;
+  update(id: string, input: UpdateRecurringRuleInput): Promise<RecurringRule>;
   remove(id: string): Promise<void>;
 }

@@ -19,6 +19,7 @@ async function bootstrap(): Promise<void> {
     corsOrigin: env.CORS_ORIGIN,
     jwtAccessSecret: env.JWT_ACCESS_SECRET,
     nodeEnv: env.NODE_ENV,
+    cookieSameSite: env.COOKIE_SAME_SITE,
     googleClientId: env.GOOGLE_CLIENT_ID,
     googleClientSecret: env.GOOGLE_CLIENT_SECRET,
     googleCallbackUrl: env.GOOGLE_CALLBACK_URL,

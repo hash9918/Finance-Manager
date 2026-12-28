@@ -6,6 +6,7 @@ const EnvSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   MONGODB_URI: z.string().min(1).default('mongodb://127.0.0.1:27017/finmanager'),
   CORS_ORIGIN: z.string().min(1).default('http://localhost:5173'),
+  COOKIE_SAME_SITE: z.enum(['lax', 'none', 'strict']).default('lax'),
   LOG_LEVEL: z
     .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
     .default('info'),

@@ -1,6 +1,7 @@
 import { CURRENCY_CONFIG } from '@finmanager/shared';
 import { motion } from 'framer-motion';
 import {
+  CalendarClock,
   ChevronLeft,
   ChevronRight,
   Download,
@@ -191,6 +192,30 @@ export function DesktopSidebar({
               )}
               <Download className="relative z-10 h-4 w-4 shrink-0" aria-hidden="true" />
               {!collapsed && <span className="relative z-10">Export &amp; Backup</span>}
+            </>
+          )}
+        </NavLink>
+
+        <NavLink
+          to="/recurring"
+          title={collapsed ? 'Recurring Rules' : undefined}
+          className={({ isActive }) =>
+            `relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+              collapsed ? 'justify-center' : ''
+            } ${isActive ? 'text-foreground' : 'text-muted hover:text-foreground'}`
+          }
+        >
+          {({ isActive }) => (
+            <>
+              {isActive && (
+                <motion.span
+                  layoutId="desktop-active-tab"
+                  transition={{ type: 'spring', stiffness: 450, damping: 35 }}
+                  className="absolute inset-0 rounded-xl border border-subtle bg-surface shadow-sm"
+                />
+              )}
+              <CalendarClock className="relative z-10 h-4 w-4 shrink-0" aria-hidden="true" />
+              {!collapsed && <span className="relative z-10">Recurring</span>}
             </>
           )}
         </NavLink>

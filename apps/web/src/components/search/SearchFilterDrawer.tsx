@@ -9,6 +9,7 @@ import {
 import { Search, SlidersHorizontal, X } from 'lucide-react';
 import { useAuth } from '../../contexts/useAuth';
 import { useCategories } from '../../hooks/useCategories';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useTransactionsInRange } from '../../hooks/useTransactions';
 import { CategoryIcon } from '../ui/CategoryIcon';
 import { MoneyText } from '../ui/MoneyText';
@@ -59,6 +60,9 @@ export function SearchFilterDrawer({ open, onClose }: SearchFilterDrawerProps) {
   const { user } = useAuth();
   const currency = user?.defaultCurrency ?? 'INR';
   const inputRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  useFocusTrap(open, dialogRef);
 
   const [rawSearch, setRawSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -188,6 +192,7 @@ export function SearchFilterDrawer({ open, onClose }: SearchFilterDrawerProps) {
           />
 
           <motion.div
+            ref={dialogRef}
             initial={{ opacity: 0, scale: 0.96, y: -10 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: -10 }}

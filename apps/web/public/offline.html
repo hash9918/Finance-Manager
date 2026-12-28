@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>FinManager — Offline</title>
+    <style>
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #09090b;
+        color: #fafafa;
+        font-family: system-ui, -apple-system, sans-serif;
+        padding: 24px;
+        text-align: center;
+      }
+      .card {
+        max-width: 380px;
+        padding: 28px;
+        border-radius: 20px;
+        background: #121215;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 18px;
+      }
+      p {
+        margin: 0 0 20px;
+        font-size: 13px;
+        color: #a1a1aa;
+        line-height: 1.5;
+      }
+      button {
+        border: 0;
+        border-radius: 12px;
+        padding: 10px 18px;
+        background: linear-gradient(90deg, #6366f1, #7c3aed);
+        color: #fff;
+        font-weight: 600;
+        font-size: 13px;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <h1>You are offline</h1>
+      <p>
+        This page isn&apos;t cached yet. Reconnect to load new routes, or open the home screen to
+        continue working from your local Dexie ledger.
+      </p>
+      <button onclick="window.location.href='/'">Open App</button>
+    </div>
+  </body>
+</html>

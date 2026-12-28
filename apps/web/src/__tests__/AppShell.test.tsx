@@ -29,7 +29,7 @@ function renderApp(initialPath = '/', authenticated = true) {
         return new Response(
           JSON.stringify({
             cursor: 0,
-            changes: { categories: [], transactions: [], budgets: [] },
+            changes: { categories: [], transactions: [], budgets: [], recurringRules: [] },
             hasMore: false,
           }),
           {
