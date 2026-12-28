@@ -9,6 +9,10 @@ async function bootstrap(): Promise<void> {
   try {
     await connectDatabase(env.MONGODB_URI);
   } catch (err) {
+    if (env.NODE_ENV === 'production') {
+      logger.fatal({ err }, 'Failed to connect to MongoDB in production; exiting');
+      process.exit(1);
+    }
     logger.warn(
       { err },
       'Could not connect to MongoDB on startup; API will run in degraded mode until MongoDB is available',

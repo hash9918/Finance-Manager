@@ -93,9 +93,12 @@ export function CalendarPage() {
       });
     }
 
+    const prevDay = new Date(Date.UTC(year, monthIndex, 0)).toISOString().slice(0, 10);
+    const nextDay = new Date(Date.UTC(year, monthIndex + 1, 1)).toISOString().slice(0, 10);
+
     return {
-      fromIso: `${month}-01T00:00:00.000Z`,
-      toIso: `${month}-${String(daysInMonth).padStart(2, '0')}T23:59:59.999Z`,
+      fromIso: `${prevDay}T00:00:00.000Z`,
+      toIso: `${nextDay}T23:59:59.999Z`,
       calendarCells: cells,
     };
   }, [month]);

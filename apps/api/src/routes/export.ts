@@ -53,15 +53,17 @@ export function createExportRouter(jwtAccessSecret: string): Router {
       }
 
       const [userDoc, catDocs, txDocs, budgetDocs] = await Promise.all([
-        UserModel.findById(userId),
-        CategoryModel.find({ userId, deletedAt: null }).sort({ name: 1 }),
-        TransactionModel.find(txFilter).sort({ occurredAt: -1 }),
-        BudgetModel.find({ userId, deletedAt: null }),
+        UserModel.findById(userId).lean(),
+        CategoryModel.find({ userId, deletedAt: null }).sort({ name: 1 }).lean(),
+        TransactionModel.find(txFilter).sort({ occurredAt: -1 }).lean(),
+        BudgetModel.find({ userId, deletedAt: null }).lean(),
       ]);
 
-      const categories = catDocs.map(toCategoryDTO);
-      const transactions = txDocs.map(toTransactionDTO);
-      const budgets = budgetDocs.map(toBudgetDTO);
+      const categories = catDocs.map((d) => toCategoryDTO(d as unknown as Parameters<typeof toCategoryDTO>[0]));
+      const transactions = txDocs.map((d) =>
+        toTransactionDTO(d as unknown as Parameters<typeof toTransactionDTO>[0]),
+      );
+      const budgets = budgetDocs.map((d) => toBudgetDTO(d as unknown as Parameters<typeof toBudgetDTO>[0]));
       const catNames = new Map(categories.map((c) => [c.id, c.name]));
       const currency: CurrencyCode = userDoc?.defaultCurrency ?? 'INR';
 

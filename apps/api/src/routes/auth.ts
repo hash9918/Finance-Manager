@@ -47,9 +47,9 @@ export function createAuthRouter(config: AuthRouterConfig): Router {
   const router = Router();
   const requireAuth = createRequireAuth(config.jwtAccessSecret);
 
-  const authRateLimiter = rateLimit({
+  const strictAuthRateLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: config.isTest ? 1000 : 30,
+    max: config.isTest ? 1000 : 15,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     message: {
@@ -60,7 +60,8 @@ export function createAuthRouter(config: AuthRouterConfig): Router {
     },
   });
 
-  router.use(authRateLimiter);
+  router.use('/login', strictAuthRateLimiter);
+  router.use('/register', strictAuthRateLimiter);
 
   router.post('/register', requireCsrfHeader, async (req, res, next) => {
     try {
@@ -182,10 +183,11 @@ export function createAuthRouter(config: AuthRouterConfig): Router {
     }
 
     const state = crypto.randomBytes(24).toString('base64url');
+    const cookieSameSite = config.cookieSameSite ?? 'lax';
     res.cookie(OAUTH_STATE_COOKIE_NAME, state, {
       httpOnly: true,
-      secure: config.isProd,
-      sameSite: 'lax',
+      secure: config.isProd || cookieSameSite === 'none',
+      sameSite: cookieSameSite,
       path: '/api/auth/google',
       maxAge: 10 * 60 * 1000,
     });
@@ -213,10 +215,11 @@ export function createAuthRouter(config: AuthRouterConfig): Router {
       const state = typeof req.query['state'] === 'string' ? req.query['state'] : '';
       const cookieState = req.cookies?.[OAUTH_STATE_COOKIE_NAME] as string | undefined;
 
+      const cookieSameSite = config.cookieSameSite ?? 'lax';
       res.clearCookie(OAUTH_STATE_COOKIE_NAME, {
         httpOnly: true,
-        secure: config.isProd,
-        sameSite: 'lax',
+        secure: config.isProd || cookieSameSite === 'none',
+        sameSite: cookieSameSite,
         path: '/api/auth/google',
       });
 

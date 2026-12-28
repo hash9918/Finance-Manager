@@ -1,3 +1,4 @@
+import compression from 'compression';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express, { type Express } from 'express';
@@ -43,6 +44,7 @@ export function createApp(options: AppOptions): Express {
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
   app.use(helmet());
+  app.use(compression());
   app.use(
     cors({
       origin(origin, callback) {

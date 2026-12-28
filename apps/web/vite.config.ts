@@ -72,11 +72,32 @@ export default defineConfig({
   build: {
     rollupOptions: {
       output: {
-        manualChunks: {
-          'vendor-react': ['react', 'react-dom', 'react-router-dom', '@tanstack/react-query'],
-          'vendor-motion': ['framer-motion', 'lucide-react', 'sonner'],
-          'vendor-dexie': ['dexie', 'dexie-react-hooks'],
-          'vendor-charts': ['recharts'],
+        manualChunks(id) {
+          if (
+            id.includes('/node_modules/react/') ||
+            id.includes('/node_modules/react-dom/') ||
+            id.includes('/node_modules/react-router') ||
+            id.includes('/node_modules/@tanstack/react-query')
+          ) {
+            return 'vendor-react';
+          }
+          if (
+            id.includes('/node_modules/framer-motion/') ||
+            id.includes('/node_modules/lucide-react/') ||
+            id.includes('/node_modules/sonner/')
+          ) {
+            return 'vendor-motion';
+          }
+          if (id.includes('/node_modules/dexie')) {
+            return 'vendor-dexie';
+          }
+          if (id.includes('/node_modules/d3-')) {
+            return 'vendor-d3';
+          }
+          if (id.includes('/node_modules/recharts/')) {
+            return 'vendor-charts';
+          }
+          return undefined;
         },
       },
     },
