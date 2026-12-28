@@ -4,15 +4,18 @@ import {
   CURRENCY_CONFIG,
   groupTransactionsByDate,
   summarizeMonthByDay,
+  type Transaction,
 } from '@finmanager/shared';
-import { ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Pencil, Trash2, X } from 'lucide-react';
+import { toast } from 'sonner';
+import { QuickAddDrawer } from '../components/transactions/QuickAddDrawer';
 import { CategoryIcon } from '../components/ui/CategoryIcon';
 import { MoneyText } from '../components/ui/MoneyText';
 import { Skeleton, SkeletonCard } from '../components/ui/Skeleton';
 import { useAuth } from '../contexts/useAuth';
 import { usePrivacy } from '../contexts/usePrivacy';
 import { useCategories } from '../hooks/useCategories';
-import { useTransactionsInRange } from '../hooks/useTransactions';
+import { useDeleteTransaction, useTransactionsInRange } from '../hooks/useTransactions';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
 
@@ -60,7 +63,18 @@ export function CalendarPage() {
 
   const [month, setMonth] = useState<string>(currentMonthString);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [editingTx, setEditingTx] = useState<Transaction | null>(null);
+  const deleteTx = useDeleteTransaction();
   const ledgerRef = useRef<HTMLDivElement>(null);
+
+  const handleDelete = async (id: string) => {
+    try {
+      await deleteTx.mutateAsync(id);
+      toast.success('Transaction deleted');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to delete transaction');
+    }
+  };
 
   const { fromIso, toIso, calendarCells } = useMemo(() => {
     const [y, m] = month.split('-').map(Number);
@@ -332,13 +346,31 @@ export function CalendarPage() {
                             </p>
                           </div>
                         </div>
-                        <MoneyText
-                          amountMinor={tx.amountMinor}
-                          currency={tx.currency}
-                          type={tx.type}
-                          showSign
-                          className="text-sm font-semibold"
-                        />
+                        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+                          <MoneyText
+                            amountMinor={tx.amountMinor}
+                            currency={tx.currency}
+                            type={tx.type}
+                            showSign
+                            className="text-sm font-semibold"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setEditingTx(tx)}
+                            aria-label={`Edit transaction ${tx.description || cat?.name || ''}`}
+                            className="rounded-lg p-1.5 text-muted transition-colors hover:bg-surface hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                          >
+                            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleDelete(tx.id)}
+                            aria-label={`Delete transaction ${tx.description || cat?.name || ''}`}
+                            className="rounded-lg p-1.5 text-muted transition-colors hover:bg-surface hover:text-rose-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
                       </li>
                     );
                   })}
@@ -348,6 +380,12 @@ export function CalendarPage() {
           </div>
         )}
       </div>
+
+      <QuickAddDrawer
+        open={editingTx !== null}
+        editingTransaction={editingTx}
+        onClose={() => setEditingTx(null)}
+      />
     </section>
   );
 }
