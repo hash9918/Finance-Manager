@@ -5,6 +5,7 @@ import {
   EncryptedBackupEnvelopeSchema,
   filterTransactions,
   getPeriodDateRange,
+  parseCsvToBackupPayload,
   transactionsToCsv,
   type AnalyticsPeriodPreset,
   type BackupPayload,
@@ -14,24 +15,28 @@ import {
 } from '@finmanager/shared';
 import {
   AlertTriangle,
+  ChevronDown,
+  ChevronUp,
   Download,
   FileJson,
   FileSpreadsheet,
   FileText,
+  Info,
   Lock,
   ShieldCheck,
   Table,
+  Trash2,
   Upload,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../contexts/useAuth';
-import { db } from '../db/database';
+import { clearLocalDatabase, db } from '../db/database';
 import { useBudgets } from '../hooks/useBudgets';
 import { useCategories } from '../hooks/useCategories';
 import { useTransactionsInRange } from '../hooks/useTransactions';
 import { API_BASE_URL, ApiError, apiFetch } from '../lib/apiClient';
 import { decryptBackupJson, encryptBackupJson } from '../lib/backupCrypto';
-import { runSync } from '../sync/syncEngine';
+import { runSync, startSyncEngine, stopSyncEngine } from '../sync/syncEngine';
 
 type ExportPeriod = AnalyticsPeriodPreset | 'all_time';
 
@@ -47,7 +52,7 @@ function triggerDownload(blob: Blob, filename: string): void {
 }
 
 export function PortabilityPage() {
-  const { user } = useAuth();
+  const { user, deleteAccount } = useAuth();
   const [period, setPeriod] = useState<ExportPeriod>('this_month');
   const [customFrom, setCustomFrom] = useState('');
   const [customTo, setCustomTo] = useState('');
@@ -62,6 +67,9 @@ export function PortabilityPage() {
   const [decryptPassphrase, setDecryptPassphrase] = useState('');
   const [parsedBackup, setParsedBackup] = useState<BackupPayload | null>(null);
   const [previewReport, setPreviewReport] = useState<RestoreReport | null>(null);
+  const [showFormatGuide, setShowFormatGuide] = useState(false);
+  const [purgeConfirmText, setPurgeConfirmText] = useState('');
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [isBusy, setIsBusy] = useState(false);
 
   const bounds = useMemo(() => {
@@ -213,6 +221,47 @@ export function PortabilityPage() {
     setConfirmOverwriteText('');
 
     try {
+      const lowerName = file.name.toLowerCase();
+
+      if (lowerName.endsWith('.csv')) {
+        const text = await file.text();
+        setRawFileText(text);
+        const payload = parseCsvToBackupPayload(text, {
+          userName: user?.name ?? 'User',
+          defaultCurrency: user?.defaultCurrency ?? 'INR',
+        });
+        if (payload.transactions.length === 0) {
+          toast.error('No valid transactions found in CSV (check Date & Amount columns)');
+          return;
+        }
+        setParsedBackup(payload);
+        await runDryRunPreview(payload, restoreMode);
+        return;
+      }
+
+      if (lowerName.endsWith('.xlsx')) {
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+          toast.error('Excel (.xlsx) import requires an internet connection; CSV and JSON work offline.');
+          return;
+        }
+        setIsBusy(true);
+        const buffer = await file.arrayBuffer();
+        const bytes = new Uint8Array(buffer);
+        let binary = '';
+        for (let i = 0; i < bytes.length; i++) {
+          binary += String.fromCharCode(bytes[i] ?? 0);
+        }
+        const base64 = btoa(binary);
+        const res = await apiFetch<{ backup: BackupPayload }>('/api/backup/parse-xlsx', {
+          method: 'POST',
+          body: JSON.stringify({ base64 }),
+        });
+        setRawFileText('xlsx');
+        setParsedBackup(res.backup);
+        await runDryRunPreview(res.backup, restoreMode);
+        return;
+      }
+
       const text = await file.text();
       setRawFileText(text);
       const json: unknown = JSON.parse(text);
@@ -232,8 +281,12 @@ export function PortabilityPage() {
 
       setParsedBackup(plainParsed.data);
       await runDryRunPreview(plainParsed.data, restoreMode);
-    } catch {
-      toast.error('Could not parse JSON backup file');
+    } catch (err) {
+      toast.error(
+        err instanceof ApiError ? err.message : 'Could not parse backup/import file',
+      );
+    } finally {
+      setIsBusy(false);
     }
   };
 
@@ -274,6 +327,51 @@ export function PortabilityPage() {
       );
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Restore failed');
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const handlePurgeData = async () => {
+    if (purgeConfirmText !== 'PURGE') return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      toast.error('Purging server data requires an internet connection');
+      return;
+    }
+
+    setIsBusy(true);
+    try {
+      stopSyncEngine();
+      await apiFetch<{ ok: true }>('/api/account/purge-data', { method: 'POST' });
+      await clearLocalDatabase();
+      if (user?.id) {
+        startSyncEngine(user.id);
+      }
+      setPurgeConfirmText('');
+      toast.success('All data purged — starting fresh with default categories');
+    } catch (err) {
+      if (user?.id) {
+        startSyncEngine(user.id);
+      }
+      toast.error(err instanceof ApiError ? err.message : 'Failed to purge data');
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    if (deleteConfirmText !== 'DELETE') return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      toast.error('Deleting your account requires an internet connection');
+      return;
+    }
+
+    setIsBusy(true);
+    try {
+      await deleteAccount();
+      toast.success('Your account and all data have been permanently deleted');
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Failed to delete account');
     } finally {
       setIsBusy(false);
     }
@@ -435,10 +533,86 @@ export function PortabilityPage() {
 
         {/* Restore */}
         <div className="rounded-2xl border border-subtle bg-card p-5 shadow-sm dark:shadow-card-dark space-y-4">
-          <div className="flex items-center gap-2">
-            <Upload className="h-5 w-5 text-emerald-400" aria-hidden="true" />
-            <h2 className="text-sm font-semibold text-foreground">Restore Backup</h2>
-          </div>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Upload className="h-5 w-5 text-emerald-400" aria-hidden="true" />
+                <h2 className="text-sm font-semibold text-foreground">
+                  Import / Restore (JSON, CSV, Excel)
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowFormatGuide((prev) => !prev)}
+                aria-expanded={showFormatGuide}
+                className="inline-flex items-center gap-1 rounded-lg border border-subtle bg-surface/60 px-2.5 py-1 text-[11px] font-medium text-muted hover:text-foreground"
+              >
+                <Info className="h-3.5 w-3.5 text-indigo-400" aria-hidden="true" />
+                <span>Format Guide</span>
+                {showFormatGuide ? (
+                  <ChevronUp className="h-3 w-3" aria-hidden="true" />
+                ) : (
+                  <ChevronDown className="h-3 w-3" aria-hidden="true" />
+                )}
+              </button>
+            </div>
+
+            {showFormatGuide && (
+              <div className="rounded-xl border border-subtle bg-surface/50 p-3.5 text-xs space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-semibold text-foreground">CSV / Excel (.xlsx) Column Guide</p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const sampleCsv = [
+                        'Date,Type,Category,Amount,Currency,Payment Mode,Description,Tags',
+                        '2026-12-28,expense,Food,450.50,INR,UPI,Lunch at Cafe,work; lunch',
+                        '2026-12-01,income,Salary,85000.00,INR,NetBanking,Monthly Salary,payroll',
+                      ].join('\n');
+                      triggerDownload(
+                        new Blob([sampleCsv], { type: 'text/csv;charset=utf-8' }),
+                        'finmanager-import-template.csv',
+                      );
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg bg-indigo-500/15 px-2.5 py-1 text-[11px] font-medium text-indigo-400 hover:bg-indigo-500/25"
+                  >
+                    <Download className="h-3 w-3" aria-hidden="true" />
+                    Sample CSV
+                  </button>
+                </div>
+
+                <ul className="space-y-1 text-[11px] text-muted">
+                  <li>
+                    <strong className="text-foreground">Required:</strong>{' '}
+                    <code className="font-mono text-foreground">Date</code> (
+                    <code className="font-mono">YYYY-MM-DD</code> or ISO; aliases:{' '}
+                    <em>Transaction Date</em>, <em>Occurred At</em>) &amp;{' '}
+                    <code className="font-mono text-foreground">Amount</code> (e.g.{' '}
+                    <code className="font-mono">450.50</code> or{' '}
+                    <code className="font-mono">-450.50</code>; negative auto-sets expense).
+                  </li>
+                  <li>
+                    <strong className="text-foreground">Optional:</strong>{' '}
+                    <code className="font-mono">Type</code> (
+                    <code className="font-mono">expense</code> / <code className="font-mono">income</code>{' '}
+                    / <code className="font-mono">debit</code> / <code className="font-mono">credit</code>),{' '}
+                    <code className="font-mono">Category</code> (auto-created if new),{' '}
+                    <code className="font-mono">Payment Mode</code> (
+                    <code className="font-mono">UPI</code>, <code className="font-mono">Cash</code>,{' '}
+                    <code className="font-mono">Card</code>, <code className="font-mono">NetBanking</code>
+                    ), <code className="font-mono">Currency</code> (defaults to{' '}
+                    <code className="font-mono">{user?.defaultCurrency ?? 'INR'}</code>),{' '}
+                    <code className="font-mono">Description</code> (aliases: <em>Note</em>,{' '}
+                    <em>Merchant</em>, <em>Narration</em>), <code className="font-mono">Tags</code>{' '}
+                    (semicolon-separated).
+                  </li>
+                  <li>
+                    <strong className="text-foreground">Excel (.xlsx):</strong> Reads the{' '}
+                    <code className="font-mono">Transactions</code> sheet (or the first sheet) with
+                    row 1 as headers.
+                  </li>
+                </ul>
+              </div>
+            )}
 
           <div className="flex gap-2">
             {(['merge', 'overwrite'] as const).map((mode) => (
@@ -464,8 +638,8 @@ export function PortabilityPage() {
 
           <input
             type="file"
-            accept=".json,application/json"
-            aria-label="Select backup JSON file"
+            accept=".json,.csv,.xlsx,application/json,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            aria-label="Select JSON, CSV, or Excel file to import"
             onChange={(e) => void handleFileSelected(e)}
             className="block w-full text-xs text-muted file:mr-3 file:rounded-xl file:border-0 file:bg-surface file:px-3 file:py-2 file:text-xs file:font-medium file:text-foreground"
           />
@@ -533,6 +707,75 @@ export function PortabilityPage() {
               {isBusy ? 'Processing...' : `Confirm ${restoreMode === 'overwrite' ? 'Overwrite' : 'Merge'} Restore`}
             </button>
           )}
+        </div>
+      </div>
+
+      {/* Danger Zone: Purge All Data or Delete Account */}
+      <div className="rounded-2xl border border-rose-500/30 bg-card p-5 shadow-sm space-y-4">
+        <div className="flex items-center gap-2">
+          <AlertTriangle className="h-5 w-5 text-rose-400" aria-hidden="true" />
+          <h2 className="text-sm font-semibold text-rose-400">Danger Zone</h2>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          {/* Purge All Data */}
+          <div className="rounded-xl border border-subtle bg-surface/40 p-4 space-y-3">
+            <div>
+              <h3 className="text-sm font-semibold text-foreground">
+                Purge All Data &amp; Start Fresh
+              </h3>
+              <p className="mt-1 text-xs text-muted">
+                Deletes all transactions, budgets, recurring rules, and custom categories while
+                keeping your account. Default categories will be recreated.
+              </p>
+            </div>
+            <input
+              type="text"
+              value={purgeConfirmText}
+              onChange={(e) => setPurgeConfirmText(e.target.value)}
+              placeholder="Type PURGE to confirm"
+              aria-label="Type PURGE to confirm data purge"
+              className="w-full rounded-xl border border-rose-500/30 bg-card px-3 py-2 font-mono text-xs text-foreground"
+            />
+            <button
+              type="button"
+              disabled={isBusy || purgeConfirmText !== 'PURGE'}
+              onClick={() => void handlePurgeData()}
+              className="w-full rounded-xl border border-rose-500/40 bg-rose-500/15 px-4 py-2 text-xs font-semibold text-rose-400 transition-colors hover:bg-rose-500/25 disabled:opacity-40"
+            >
+              Purge All Data
+            </button>
+          </div>
+
+          {/* Delete Account */}
+          <div className="rounded-xl border border-rose-500/30 bg-rose-500/5 p-4 space-y-3">
+            <div>
+              <h3 className="text-sm font-semibold text-foreground">
+                Delete Account Permanently
+              </h3>
+              <p className="mt-1 text-xs text-muted">
+                Permanently removes your account, login sessions, and all financial records from
+                the server and this device. This cannot be undone.
+              </p>
+            </div>
+            <input
+              type="text"
+              value={deleteConfirmText}
+              onChange={(e) => setDeleteConfirmText(e.target.value)}
+              placeholder="Type DELETE to confirm"
+              aria-label="Type DELETE to confirm account deletion"
+              className="w-full rounded-xl border border-rose-500/30 bg-card px-3 py-2 font-mono text-xs text-foreground"
+            />
+            <button
+              type="button"
+              disabled={isBusy || deleteConfirmText !== 'DELETE'}
+              onClick={() => void handleDeleteAccount()}
+              className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-rose-500 disabled:opacity-40"
+            >
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              Delete My Account
+            </button>
+          </div>
         </div>
       </div>
     </section>

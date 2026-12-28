@@ -1,3 +1,4 @@
+import ExcelJS from 'exceljs';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { ulid } from 'ulid';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -247,5 +248,44 @@ describe('Data Portability: Export & Backup Restore', () => {
     const pdf = await userA.agent.get('/api/export/pdf');
     expect(pdf.status).toBe(200);
     expect(pdf.headers['content-type']).toContain('application/pdf');
+  });
+
+  it('parses an Excel (.xlsx) file and restores its transactions idempotently', async () => {
+    const { userA } = await createTwoTestUsers(app);
+
+    const wb = new ExcelJS.Workbook();
+    const sheet = wb.addWorksheet('Transactions');
+    sheet.addRow(['Date', 'Type', 'Category', 'Amount', 'Payment Mode', 'Description']);
+    sheet.addRow(['2026-12-22', 'expense', 'Food', 350.5, 'UPI', 'Masala Chai']);
+    const buf = Buffer.from(await wb.xlsx.writeBuffer());
+
+    const parseRes = await userA.agent
+      .post('/api/backup/parse-xlsx')
+      .set('X-Requested-With', 'FinManager')
+      .send({ base64: buf.toString('base64') });
+    expect(parseRes.status).toBe(200);
+    expect(parseRes.body.backup.transactions).toHaveLength(1);
+    expect(parseRes.body.backup.transactions[0].amountMinor).toBe(35050);
+
+    const restore1 = await userA.agent
+      .post('/api/backup/restore')
+      .set('X-Requested-With', 'FinManager')
+      .send({ mode: 'merge', dryRun: false, backup: parseRes.body.backup });
+    expect(restore1.status).toBe(200);
+    expect(restore1.body.added.transactions).toBe(1);
+
+    const restore2 = await userA.agent
+      .post('/api/backup/restore')
+      .set('X-Requested-With', 'FinManager')
+      .send({ mode: 'merge', dryRun: false, backup: parseRes.body.backup });
+    expect(restore2.status).toBe(200);
+    expect(restore2.body.added.transactions).toBe(0);
+    expect(restore2.body.skippedDuplicates.transactions).toBe(1);
+
+    const badXlsx = await userA.agent
+      .post('/api/backup/parse-xlsx')
+      .set('X-Requested-With', 'FinManager')
+      .send({ base64: Buffer.from('not-an-excel-file').toString('base64') });
+    expect(badXlsx.status).toBe(400);
   });
 });

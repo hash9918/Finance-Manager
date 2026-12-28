@@ -6,6 +6,7 @@ import helmet from 'helmet';
 import { logger } from './config/logger.js';
 import { AppError, errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { sanitizeNoSqlOperators } from './middleware/sanitize.js';
+import { createAccountRouter } from './routes/account.js';
 import { createAuthRouter } from './routes/auth.js';
 import { createBackupRouter } from './routes/backup.js';
 import { createBudgetsRouter } from './routes/budgets.js';
@@ -112,6 +113,15 @@ export function createApp(options: AppOptions): Express {
   app.use('/api/sync', createSyncRouter(jwtAccessSecret));
   app.use('/api/export', portabilityRateLimiter, createExportRouter(jwtAccessSecret));
   app.use('/api/backup', portabilityRateLimiter, createBackupRouter(jwtAccessSecret));
+  app.use(
+    '/api/account',
+    portabilityRateLimiter,
+    createAccountRouter({
+      jwtAccessSecret,
+      isProd: nodeEnv === 'production',
+      cookieSameSite: options.cookieSameSite,
+    }),
+  );
 
   app.use(notFoundHandler);
   app.use(errorHandler);

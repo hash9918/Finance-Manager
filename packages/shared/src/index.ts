@@ -9,4 +9,5 @@ export * from './health.js';
 export * from './receiptParser.js';
 export * from './recurring.js';
 export * from './sync.js';
+export * from './tabularImport.js';
 export * from './transaction.js';

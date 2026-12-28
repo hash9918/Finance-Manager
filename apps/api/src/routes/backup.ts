@@ -1,8 +1,12 @@
+import ExcelJS from 'exceljs';
 import { Router } from 'express';
 import { ulid } from 'ulid';
+import { z } from 'zod';
 import {
   RestoreRequestSchema,
+  rowsToBackupPayload,
   type RestoreReport,
+  type TabularRow,
 } from '@finmanager/shared';
 import { requireCsrfHeader } from '../middleware/csrf.js';
 import { AppError } from '../middleware/errorHandler.js';
@@ -11,13 +15,113 @@ import { BudgetModel, type BudgetDocument } from '../models/Budget.js';
 import { CategoryModel, type CategoryDocument } from '../models/Category.js';
 import { nextServerSeq } from '../models/SyncCounter.js';
 import { TransactionModel, type TransactionDocument } from '../models/Transaction.js';
+import { UserModel } from '../models/User.js';
 import { computeTransactionHash } from '../services/hashService.js';
+
+const ParseXlsxSchema = z.object({
+  base64: z.string().min(1).max(14_000_000),
+});
+
+const XLSX_HEADER_MAP: Record<string, string> = {
+  date: 'date',
+  occurredat: 'date',
+  'occurred at': 'date',
+  'transaction date': 'date',
+  type: 'type',
+  category: 'category',
+  amount: 'amount',
+  currency: 'currency',
+  'payment mode': 'paymentMode',
+  paymentmode: 'paymentMode',
+  mode: 'paymentMode',
+  method: 'paymentMode',
+  description: 'description',
+  note: 'description',
+  notes: 'description',
+  merchant: 'description',
+  narration: 'description',
+  tags: 'tags',
+  id: 'id',
+};
+
+function cellValueToString(val: ExcelJS.CellValue): string {
+  if (val === null || val === undefined) return '';
+  if (val instanceof Date) return val.toISOString();
+  if (typeof val === 'object') {
+    if ('text' in val && typeof val.text === 'string') return val.text;
+    if ('result' in val && val.result !== undefined) return String(val.result);
+    return '';
+  }
+  return String(val);
+}
 
 export function createBackupRouter(jwtAccessSecret: string): Router {
   const router = Router();
   const requireAuth = createRequireAuth(jwtAccessSecret);
 
   router.use(requireAuth);
+
+  router.post('/parse-xlsx', requireCsrfHeader, async (req, res, next) => {
+    try {
+      const userId = req.user?.id;
+      if (!userId) throw new AppError(401, 'UNAUTHORIZED', 'Authentication required');
+
+      const { base64 } = ParseXlsxSchema.parse(req.body);
+      const buffer = Buffer.from(base64, 'base64');
+
+      const workbook = new ExcelJS.Workbook();
+      try {
+        await workbook.xlsx.load(buffer as unknown as ArrayBuffer);
+      } catch {
+        throw new AppError(400, 'INVALID_XLSX', 'Invalid or corrupted Excel (.xlsx) file');
+      }
+
+      const sheet = workbook.getWorksheet('Transactions') ?? workbook.worksheets[0];
+      if (!sheet || sheet.rowCount < 2) {
+        throw new AppError(400, 'EMPTY_XLSX', 'Excel sheet contains no data rows');
+      }
+
+      const headerRow = sheet.getRow(1);
+      const headers: string[] = [];
+      headerRow.eachCell({ includeEmpty: true }, (cell, colNumber) => {
+        const raw = cellValueToString(cell.value).trim().toLowerCase().replace(/\s+/g, ' ');
+        headers[colNumber] = XLSX_HEADER_MAP[raw] ?? raw;
+      });
+
+      const rows: TabularRow[] = [];
+      for (let r = 2; r <= sheet.rowCount; r++) {
+        const row = sheet.getRow(r);
+        const obj: TabularRow = {};
+        let hasValue = false;
+        row.eachCell({ includeEmpty: true }, (cell, colNumber) => {
+          const h = headers[colNumber];
+          if (!h) return;
+          const str = cellValueToString(cell.value).trim();
+          if (str) hasValue = true;
+          obj[h] = str;
+        });
+        if (hasValue) rows.push(obj);
+      }
+
+      const user = await UserModel.findById(userId);
+      const backup = rowsToBackupPayload(rows, {
+        userName: user?.name ?? 'User',
+        defaultCurrency: user?.defaultCurrency ?? 'INR',
+      });
+
+      if (backup.transactions.length === 0) {
+        throw new AppError(
+          400,
+          'NO_VALID_ROWS',
+          'No valid transactions found. Ensure Date and Amount columns are present.',
+        );
+      }
+
+      res.status(200).json({ backup });
+    } catch (err) {
+      next(err);
+    }
+  });
 
   router.post('/restore', requireCsrfHeader, async (req, res, next) => {
     try {

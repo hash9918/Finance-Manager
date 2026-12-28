@@ -7,6 +7,7 @@ import { setSyncState } from './syncStore';
 
 const SYNC_META_KEY = 'default';
 const PERIODIC_INTERVAL_MS = 30_000;
+const WRITE_DEBOUNCE_MS = 2_500;
 const BASE_BACKOFF_MS = 1_000;
 const MAX_BACKOFF_MS = 30_000;
 const PUSH_BATCH_SIZE = 100;
@@ -289,7 +290,7 @@ export function kickSyncDebounced(): void {
   writeDebounceTimer = window.setTimeout(() => {
     writeDebounceTimer = null;
     void runSync();
-  }, 400);
+  }, WRITE_DEBOUNCE_MS);
 }
 
 export function stopSyncEngine(): void {

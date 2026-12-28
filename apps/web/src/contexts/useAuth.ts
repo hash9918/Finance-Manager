@@ -8,6 +8,7 @@ export interface AuthContextValue {
   login: (input: LoginInput) => Promise<UserProfile>;
   register: (input: RegisterInput) => Promise<UserProfile>;
   logout: () => Promise<void>;
+  deleteAccount: () => Promise<void>;
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null);

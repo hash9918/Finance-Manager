@@ -126,6 +126,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await logoutMutation.mutateAsync();
   }, [logoutMutation]);
 
+  const deleteAccount = useCallback(async () => {
+    stopSyncEngine();
+    await apiFetch<{ ok: true }>('/api/account', { method: 'DELETE' });
+    writeCachedUser(null);
+    await clearLocalDatabase();
+    queryClient.setQueryData(AUTH_QUERY_KEY, null);
+    queryClient.clear();
+  }, [queryClient]);
+
   const isOfflineSession =
     typeof navigator !== 'undefined' && !navigator.onLine && meQuery.data !== null;
 
@@ -137,8 +146,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       login,
       register,
       logout,
+      deleteAccount,
     }),
-    [meQuery.data, meQuery.isLoading, isOfflineSession, login, register, logout],
+    [meQuery.data, meQuery.isLoading, isOfflineSession, login, register, logout, deleteAccount],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
