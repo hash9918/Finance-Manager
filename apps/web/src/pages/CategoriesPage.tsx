@@ -2,11 +2,11 @@ import { useState } from 'react';
 import type { Category, CategoryType } from '@finmanager/shared';
 import { Pencil, Plus, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
+import { CategoryIcon } from '../components/ui/CategoryIcon';
 import {
   CATEGORY_COLOR_OPTIONS,
   CATEGORY_ICON_OPTIONS,
-  CategoryIcon,
-} from '../components/ui/CategoryIcon';
+} from '../components/ui/categoryOptions';
 import { SkeletonCard } from '../components/ui/Skeleton';
 import {
   useCategories,

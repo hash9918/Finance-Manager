@@ -3,22 +3,24 @@
 @tailwind utilities;
 
 :root {
+  color-scheme: light;
   --bg-canvas: #f8fafc;
   --bg-card: #ffffff;
   --bg-surface: #f1f5f9;
   --text-primary: #09090b;
-  --text-muted: #64748b;
-  --border-subtle: rgba(15, 23, 42, 0.08);
+  --text-muted: #52525b;
+  --border-subtle: rgba(15, 23, 42, 0.1);
   --shimmer-base: rgba(15, 23, 42, 0.06);
   --shimmer-highlight: rgba(15, 23, 42, 0.12);
 }
 
 .dark {
+  color-scheme: dark;
   --bg-canvas: #09090b;
   --bg-card: #121215;
   --bg-surface: #18181b;
   --text-primary: #fafafa;
-  --text-muted: #a1a1aa;
+  --text-muted: #b4b4bd;
   --border-subtle: rgba(255, 255, 255, 0.1);
   --shimmer-base: rgba(255, 255, 255, 0.05);
   --shimmer-highlight: rgba(255, 255, 255, 0.11);
@@ -34,6 +36,11 @@
   body {
     min-height: 100dvh;
     overflow-x: hidden;
+  }
+
+  select option {
+    background-color: var(--bg-card);
+    color: var(--text-primary);
   }
 }
 

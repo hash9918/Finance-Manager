@@ -1,9 +1,11 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
-import { CalendarClock, Download, FolderKanban, Trash2 } from 'lucide-react';
+import type { Transaction } from '@finmanager/shared';
+import { CalendarClock, Download, FolderKanban, Pencil, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { HeroBento } from '../components/overview/HeroBento';
+import { QuickAddDrawer } from '../components/transactions/QuickAddDrawer';
 import { CategoryIcon } from '../components/ui/CategoryIcon';
 import { MoneyText } from '../components/ui/MoneyText';
 import { Skeleton } from '../components/ui/Skeleton';
@@ -29,6 +31,7 @@ export function OverviewPage() {
   const { data: budgets = [] } = useBudgets();
   const { data: txPage, isLoading } = useTransactions({ page: 1, limit: 200 });
   const deleteTx = useDeleteTransaction();
+  const [editingTx, setEditingTx] = useState<Transaction | null>(null);
 
   const categoryMap = useMemo(() => {
     const map = new Map<string, (typeof categories)[number]>();
@@ -180,7 +183,7 @@ export function OverviewPage() {
                     </div>
                   </div>
 
-                  <div className="flex shrink-0 items-center gap-3">
+                  <div className="flex shrink-0 items-center gap-2">
                     <MoneyText
                       amountMinor={tx.amountMinor}
                       currency={tx.currency}
@@ -188,6 +191,14 @@ export function OverviewPage() {
                       showSign
                       className="text-sm font-semibold"
                     />
+                    <button
+                      type="button"
+                      onClick={() => setEditingTx(tx)}
+                      aria-label={`Edit transaction ${tx.description || cat?.name || ''}`}
+                      className="rounded-lg p-1.5 text-muted hover:bg-surface hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                    >
+                      <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
                     <button
                       type="button"
                       onClick={() => void handleDelete(tx.id)}
@@ -203,6 +214,12 @@ export function OverviewPage() {
           </ul>
         )}
       </div>
+
+      <QuickAddDrawer
+        open={editingTx !== null}
+        editingTransaction={editingTx}
+        onClose={() => setEditingTx(null)}
+      />
     </section>
   );
 }

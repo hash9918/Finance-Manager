@@ -38,7 +38,7 @@ export function DesktopSidebar({
   return (
     <aside
       aria-label="Desktop navigation"
-      className={`hidden lg:flex lg:flex-col lg:shrink-0 border-r border-subtle bg-card/70 backdrop-blur-xl transition-[width] duration-200 ${
+      className={`hidden lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:shrink-0 border-r border-subtle bg-card/70 backdrop-blur-xl transition-[width] duration-200 ${
         collapsed ? 'lg:w-20' : 'lg:w-64'
       }`}
     >
@@ -116,7 +116,7 @@ export function DesktopSidebar({
       </div>
 
       {/* Navigation tabs with layoutId sliding indicator */}
-      <nav className="flex-1 space-y-1 px-3 py-2">
+      <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-2">
         {NAV_TABS.map((tab) => {
           const Icon = tab.Icon;
           return (

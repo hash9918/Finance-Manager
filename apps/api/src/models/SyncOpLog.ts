@@ -53,5 +53,6 @@ const syncOpLogSchema = new Schema<SyncOpLogDocument>(
 );
 
 syncOpLogSchema.index({ userId: 1, opId: 1 }, { unique: true });
+syncOpLogSchema.index({ createdAt: 1 }, { expireAfterSeconds: 90 * 24 * 60 * 60 });
 
 export const SyncOpLogModel = mongoose.model<SyncOpLogDocument>('SyncOpLog', syncOpLogSchema);

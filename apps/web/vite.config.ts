@@ -76,6 +76,7 @@ export default defineConfig({
           'vendor-react': ['react', 'react-dom', 'react-router-dom', '@tanstack/react-query'],
           'vendor-motion': ['framer-motion', 'lucide-react', 'sonner'],
           'vendor-dexie': ['dexie', 'dexie-react-hooks'],
+          'vendor-charts': ['recharts'],
         },
       },
     },

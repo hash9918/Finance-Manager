@@ -9,6 +9,7 @@ import {
   type PaymentMode,
   type RecurringFrequency,
   type RecurringTemplate,
+  type Transaction,
   type TransactionType,
 } from '@finmanager/shared';
 import { Camera, Delete, Plus, Sparkles, X } from 'lucide-react';
@@ -20,7 +21,10 @@ import {
   processDueRecurringRules,
   useCreateRecurringRule,
 } from '../../hooks/useRecurringRules';
-import { useCreateTransaction } from '../../hooks/useTransactions';
+import {
+  useCreateTransaction,
+  useUpdateTransaction,
+} from '../../hooks/useTransactions';
 import { scanReceiptImage } from '../../lib/receiptOcr';
 import { CategoryIcon } from '../ui/CategoryIcon';
 
@@ -32,6 +36,7 @@ const KEYPAD_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'bac
 interface QuickAddDrawerProps {
   open: boolean;
   onClose: () => void;
+  editingTransaction?: Transaction | null;
 }
 
 function toLocalDateTimeInput(date: Date): string {
@@ -48,13 +53,18 @@ function todayDateOnly(): string {
   ).padStart(2, '0')}`;
 }
 
-export function QuickAddDrawer({ open, onClose }: QuickAddDrawerProps) {
+export function QuickAddDrawer({
+  open,
+  onClose,
+  editingTransaction = null,
+}: QuickAddDrawerProps) {
   const { user } = useAuth();
   const currency = user?.defaultCurrency ?? 'INR';
   const currencySymbol = CURRENCY_CONFIG[currency].symbol;
 
   const { data: categories = [] } = useCategories();
   const createTx = useCreateTransaction();
+  const updateTx = useUpdateTransaction();
   const createRule = useCreateRecurringRule();
 
   const amountInputRef = useRef<HTMLInputElement>(null);
@@ -109,7 +119,18 @@ export function QuickAddDrawer({ open, onClose }: QuickAddDrawerProps) {
 
   useEffect(() => {
     if (!open) return;
-    setOccurredAtLocal(toLocalDateTimeInput(new Date()));
+    if (editingTransaction) {
+      setTab(editingTransaction.type);
+      setAmountRaw((editingTransaction.amountMinor / 100).toFixed(2));
+      setCategoryId(editingTransaction.categoryId);
+      setPaymentMode(editingTransaction.paymentMode);
+      setOccurredAtLocal(toLocalDateTimeInput(new Date(editingTransaction.occurredAt)));
+      setDescription(editingTransaction.description);
+      setTags(editingTransaction.tags);
+      setOcrHighlighted({ amount: false, description: false });
+    } else {
+      setOccurredAtLocal(toLocalDateTimeInput(new Date()));
+    }
     const timer = window.setTimeout(() => {
       amountInputRef.current?.focus();
     }, 60);
@@ -122,7 +143,7 @@ export function QuickAddDrawer({ open, onClose }: QuickAddDrawerProps) {
       window.clearTimeout(timer);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [open, onClose]);
+  }, [open, onClose, editingTransaction]);
 
   useEffect(() => {
     const stillValid = filteredCategories.some((c) => c.id === categoryId);
@@ -267,17 +288,34 @@ export function QuickAddDrawer({ open, onClose }: QuickAddDrawerProps) {
           ? new Date().toISOString()
           : parsedDate.toISOString();
 
-        await createTx.mutateAsync({
-          type: tab,
-          amountMinor,
-          currency,
-          categoryId,
-          paymentMode,
-          occurredAt: occurredAtIso,
-          description: description.trim(),
-          tags,
-        });
-        toast.success(tab === 'income' ? 'Income added' : 'Expense added');
+        if (editingTransaction) {
+          await updateTx.mutateAsync({
+            id: editingTransaction.id,
+            input: {
+              type: tab,
+              amountMinor,
+              currency,
+              categoryId,
+              paymentMode,
+              occurredAt: occurredAtIso,
+              description: description.trim(),
+              tags,
+            },
+          });
+          toast.success('Transaction updated');
+        } else {
+          await createTx.mutateAsync({
+            type: tab,
+            amountMinor,
+            currency,
+            categoryId,
+            paymentMode,
+            occurredAt: occurredAtIso,
+            description: description.trim(),
+            tags,
+          });
+          toast.success(tab === 'income' ? 'Income added' : 'Expense added');
+        }
       }
       resetForm();
       onClose();
@@ -336,7 +374,7 @@ export function QuickAddDrawer({ open, onClose }: QuickAddDrawerProps) {
             {/* Header */}
             <div className="flex items-center justify-between px-5 pb-3 pt-3 sm:pt-4">
               <h2 id="quick-add-title" className="text-base font-semibold text-foreground">
-                Quick Add
+                {editingTransaction ? 'Edit Transaction' : 'Quick Add'}
               </h2>
               <div className="flex items-center gap-2">
                 {tab !== 'recurring' && (
@@ -757,16 +795,18 @@ export function QuickAddDrawer({ open, onClose }: QuickAddDrawerProps) {
 
               <button
                 type="submit"
-                disabled={createTx.isPending || createRule.isPending}
+                disabled={createTx.isPending || updateTx.isPending || createRule.isPending}
                 className="w-full rounded-xl bg-gradient-to-r from-indigo-500 to-violet-600 px-4 py-3 text-sm font-semibold text-white shadow-glow-brand transition-opacity hover:opacity-95 disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
               >
-                {createTx.isPending || createRule.isPending
+                {createTx.isPending || updateTx.isPending || createRule.isPending
                   ? 'Saving...'
-                  : tab === 'recurring'
-                    ? 'Save Recurring Rule'
-                    : tab === 'income'
-                      ? 'Add Income'
-                      : 'Add Expense'}
+                  : editingTransaction
+                    ? 'Save Changes'
+                    : tab === 'recurring'
+                      ? 'Save Recurring Rule'
+                      : tab === 'income'
+                        ? 'Add Income'
+                        : 'Add Expense'}
               </button>
             </form>
           </motion.div>
