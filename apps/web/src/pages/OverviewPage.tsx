@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { FolderKanban, Trash2 } from 'lucide-react';
+import { Download, FolderKanban, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { HeroBento } from '../components/overview/HeroBento';
@@ -62,13 +62,22 @@ export function OverviewPage() {
           </p>
         </div>
 
-        <Link
-          to="/categories"
-          className="inline-flex items-center gap-1.5 rounded-xl border border-subtle bg-card px-3 py-1.5 text-xs font-medium text-muted transition-colors hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-        >
-          <FolderKanban className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Categories</span>
-        </Link>
+        <div className="flex items-center gap-2">
+          <Link
+            to="/portability"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-subtle bg-card px-3 py-1.5 text-xs font-medium text-muted transition-colors hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+          >
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Backup</span>
+          </Link>
+          <Link
+            to="/categories"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-subtle bg-card px-3 py-1.5 text-xs font-medium text-muted transition-colors hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+          >
+            <FolderKanban className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Categories</span>
+          </Link>
+        </div>
       </div>
 
       {/* Hero Bento Grid */}

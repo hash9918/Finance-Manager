@@ -1,9 +1,15 @@
 import { z } from 'zod';
 import { BudgetSchema } from './budget.js';
 import { CategorySchema } from './category.js';
+import { RecurringRuleSchema } from './recurring.js';
 import { TransactionSchema } from './transaction.js';
 
-export const SyncEntitySchema = z.enum(['category', 'transaction', 'budget']);
+export const SyncEntitySchema = z.enum([
+  'category',
+  'transaction',
+  'budget',
+  'recurringRule',
+]);
 export type SyncEntity = z.infer<typeof SyncEntitySchema>;
 
 export const SyncOperationSchema = z.enum(['upsert', 'delete']);
@@ -61,6 +67,7 @@ export const SyncPullResponseSchema = z.object({
     categories: z.array(CategorySchema),
     transactions: z.array(TransactionSchema),
     budgets: z.array(BudgetSchema),
+    recurringRules: z.array(RecurringRuleSchema).default([]),
   }),
   hasMore: z.boolean(),
 });

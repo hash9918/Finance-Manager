@@ -6,8 +6,10 @@ import helmet from 'helmet';
 import { logger } from './config/logger.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { createAuthRouter } from './routes/auth.js';
+import { createBackupRouter } from './routes/backup.js';
 import { createBudgetsRouter } from './routes/budgets.js';
 import { createCategoriesRouter } from './routes/categories.js';
+import { createExportRouter } from './routes/export.js';
 import { healthRouter } from './routes/health.js';
 import { createSyncRouter } from './routes/sync.js';
 import { createTransactionsRouter } from './routes/transactions.js';
@@ -80,6 +82,8 @@ export function createApp(options: AppOptions): Express {
   app.use('/api/transactions', createTransactionsRouter(jwtAccessSecret));
   app.use('/api/budgets', createBudgetsRouter(jwtAccessSecret));
   app.use('/api/sync', createSyncRouter(jwtAccessSecret));
+  app.use('/api/export', createExportRouter(jwtAccessSecret));
+  app.use('/api/backup', createBackupRouter(jwtAccessSecret));
 
   app.use(notFoundHandler);
   app.use(errorHandler);
