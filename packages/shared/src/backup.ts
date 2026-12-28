@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { toLocalDateKey } from './analytics.js';
 import { MonthStringSchema } from './budget.js';
 import { CategoryTypeSchema, type Category } from './category.js';
 import { CurrencyCodeSchema } from './currency.js';
@@ -146,7 +147,7 @@ export function transactionsToCsv(
     .map((tx) => {
       const major = (tx.amountMinor / 100).toFixed(2);
       return [
-        escapeCsvCell(tx.occurredAt),
+        escapeCsvCell(toLocalDateKey(tx.occurredAt, 'Asia/Kolkata')),
         escapeCsvCell(tx.type),
         escapeCsvCell(catNames.get(tx.categoryId) ?? 'Uncategorized'),
         major,
@@ -158,5 +159,5 @@ export function transactionsToCsv(
       ].join(',');
     });
 
-  return [header, ...lines].join('\n');
+  return '\uFEFF' + [header, ...lines].join('\n');
 }

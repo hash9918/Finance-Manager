@@ -83,12 +83,26 @@ export function PortabilityPage() {
     });
   }, [period, customFrom, customTo]);
 
-  const fromIso = bounds ? `${bounds.fromDate}T00:00:00.000Z` : undefined;
-  const toIso = bounds ? `${bounds.toDate}T23:59:59.999Z` : undefined;
+  const dexieFromIso = useMemo(() => {
+    if (!bounds) return undefined;
+    const d = new Date(`${bounds.fromDate}T00:00:00.000Z`);
+    d.setUTCDate(d.getUTCDate() - 1);
+    return d.toISOString();
+  }, [bounds]);
+
+  const dexieToIso = useMemo(() => {
+    if (!bounds) return undefined;
+    const d = new Date(`${bounds.toDate}T23:59:59.999Z`);
+    d.setUTCDate(d.getUTCDate() + 1);
+    return d.toISOString();
+  }, [bounds]);
+
+  const serverFromIso = bounds ? `${bounds.fromDate}T00:00:00+05:30` : undefined;
+  const serverToIso = bounds ? `${bounds.toDate}T23:59:59.999+05:30` : undefined;
 
   const { data: categories = [] } = useCategories();
   const { data: budgets = [] } = useBudgets();
-  const { data: transactions } = useTransactionsInRange(fromIso, toIso);
+  const { data: transactions } = useTransactionsInRange(dexieFromIso, dexieToIso);
 
   const filteredTxs = useMemo(
     () =>
@@ -111,6 +125,7 @@ export function PortabilityPage() {
     }
 
     if (format === 'json') {
+      const allRules = await db.recurringRules.filter((r) => r.deletedAt === null).toArray();
       const payload: BackupPayload = {
         schemaVersion: BACKUP_SCHEMA_VERSION,
         exportedAt: new Date().toISOString(),
@@ -122,7 +137,7 @@ export function PortabilityPage() {
         categories,
         transactions: filteredTxs,
         budgets,
-        recurringRules: [],
+        recurringRules: allRules as unknown as Array<Record<string, unknown>>,
       };
       triggerDownload(
         new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }),
@@ -138,14 +153,26 @@ export function PortabilityPage() {
     }
 
     const params = new URLSearchParams();
-    if (fromIso) params.set('from', fromIso);
-    if (toIso) params.set('to', toIso);
+    if (serverFromIso) params.set('from', serverFromIso);
+    if (serverToIso) params.set('to', serverToIso);
     const qs = params.toString() ? `?${params.toString()}` : '';
 
     try {
-      const res = await fetch(`${API_BASE_URL}/api/export/${format}${qs}`, {
+      let res = await fetch(`${API_BASE_URL}/api/export/${format}${qs}`, {
         credentials: 'include',
       });
+      if (res.status === 401) {
+        const refreshed = await fetch(`${API_BASE_URL}/api/auth/refresh`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'X-Requested-With': 'FinManager' },
+        });
+        if (refreshed.ok) {
+          res = await fetch(`${API_BASE_URL}/api/export/${format}${qs}`, {
+            credentials: 'include',
+          });
+        }
+      }
       if (!res.ok) throw new Error(`Export failed (${res.status})`);
       const blob = await res.blob();
       triggerDownload(blob, format === 'xlsx' ? 'finmanager-export.xlsx' : 'finmanager-report.pdf');

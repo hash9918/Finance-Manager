@@ -5,6 +5,7 @@ import PDFDocument from 'pdfkit';
 import {
   BACKUP_SCHEMA_VERSION,
   formatMinorUnits,
+  toLocalDateKey,
   transactionsToCsv,
   type CurrencyCode,
 } from '@finmanager/shared';
@@ -18,6 +19,11 @@ import {
   type TransactionDocument,
 } from '../models/Transaction.js';
 import { UserModel } from '../models/User.js';
+
+function formatPdfAmount(minor: number, currency: CurrencyCode): string {
+  // PDFKit's built-in Helvetica font uses WinAnsi encoding and lacks the ₹ (U+20B9) glyph.
+  return formatMinorUnits(minor, currency).replace(/₹/g, 'Rs. ');
+}
 
 export function createExportRouter(jwtAccessSecret: string): Router {
   const router = Router();
@@ -94,20 +100,20 @@ export function createExportRouter(jwtAccessSecret: string): Router {
 
         const txSheet = workbook.addWorksheet('Transactions');
         txSheet.columns = [
-          { header: 'Date', key: 'date', width: 22 },
+          { header: 'Date', key: 'date', width: 14 },
           { header: 'Type', key: 'type', width: 10 },
-          { header: 'Category', key: 'category', width: 18 },
-          { header: 'Amount', key: 'amount', width: 16 },
+          { header: 'Category', key: 'category', width: 20 },
+          { header: 'Amount', key: 'amount', width: 16, style: { numFmt: '#,##0.00' } },
           { header: 'Currency', key: 'currency', width: 10 },
-          { header: 'Payment Mode', key: 'mode', width: 14 },
-          { header: 'Description', key: 'description', width: 32 },
+          { header: 'Payment Mode', key: 'mode', width: 15 },
+          { header: 'Description', key: 'description', width: 34 },
           { header: 'Tags', key: 'tags', width: 24 },
         ];
         txSheet.getRow(1).font = { bold: true };
 
         for (const tx of transactions) {
           txSheet.addRow({
-            date: tx.occurredAt.slice(0, 10),
+            date: toLocalDateKey(tx.occurredAt, 'Asia/Kolkata'),
             type: tx.type,
             category: catNames.get(tx.categoryId) ?? 'Uncategorized',
             amount: Number((tx.amountMinor / 100).toFixed(2)),
@@ -158,7 +164,7 @@ export function createExportRouter(jwtAccessSecret: string): Router {
         .font('Helvetica')
         .fillColor('#555555')
         .text(
-          `Generated ${new Date().toISOString().slice(0, 10)} · ${transactions.length} transactions`,
+          `Generated ${toLocalDateKey(new Date().toISOString(), 'Asia/Kolkata')} · ${transactions.length} transactions`,
         );
 
       doc.moveDown(1);
@@ -166,9 +172,9 @@ export function createExportRouter(jwtAccessSecret: string): Router {
       doc
         .fontSize(10)
         .font('Helvetica')
-        .text(`Total Income:  ${formatMinorUnits(totalIncome, currency)}`)
-        .text(`Total Expense: ${formatMinorUnits(totalExpense, currency)}`)
-        .text(`Net Balance:   ${formatMinorUnits(totalIncome - totalExpense, currency)}`);
+        .text(`Total Income:  ${formatPdfAmount(totalIncome, currency)}`)
+        .text(`Total Expense: ${formatPdfAmount(totalExpense, currency)}`)
+        .text(`Net Balance:   ${formatPdfAmount(totalIncome - totalExpense, currency)}`);
 
       // Category breakdown visual bar chart
       const catBreakdown = Array.from(byCat.entries())
@@ -180,40 +186,80 @@ export function createExportRouter(jwtAccessSecret: string): Router {
         doc.fontSize(12).font('Helvetica-Bold').text('Category Breakdown');
         doc.moveDown(0.4);
 
-        const maxBarWidth = 260;
+        const maxBarWidth = 220;
         for (const [catId, minor] of catBreakdown) {
+          if (doc.y > 750) doc.addPage();
           const name = catNames.get(catId) ?? 'Uncategorized';
           const pct = Math.round((minor / totalExpense) * 1000) / 10;
           const barW = Math.max(4, Math.round((minor / totalExpense) * maxBarWidth));
           const y = doc.y;
 
-          doc.fontSize(9).font('Helvetica').fillColor('#222222').text(name, 40, y, { width: 110 });
+          doc
+            .fontSize(9)
+            .font('Helvetica')
+            .fillColor('#222222')
+            .text(name, 40, y, { width: 110, ellipsis: true, lineBreak: false });
           doc.rect(155, y + 2, barW, 8).fill('#6366F1');
           doc
             .fillColor('#444444')
-            .text(`${formatMinorUnits(minor, currency)} (${pct}%)`, 425, y, {
-              width: 130,
+            .text(`${formatPdfAmount(minor, currency)} (${pct}%)`, 390, y, {
+              width: 165,
               align: 'right',
+              lineBreak: false,
             });
-          doc.y = y + 16;
+          doc.y = y + 18;
         }
       }
 
       doc.moveDown(1);
-      doc.fillColor('#111111').fontSize(12).font('Helvetica-Bold').text('Transactions');
+      doc.fillColor('#111111').fontSize(12).font('Helvetica-Bold').text('Transactions', 40);
       doc.moveDown(0.4);
 
-      for (const tx of transactions.slice(0, 200)) {
-        if (doc.y > 760) doc.addPage();
+      const drawTableHeader = () => {
+        const hy = doc.y;
+        doc.fontSize(8.5).font('Helvetica-Bold').fillColor('#555555');
+        doc.text('Date', 40, hy, { width: 68, lineBreak: false });
+        doc.text('Category', 112, hy, { width: 90, lineBreak: false });
+        doc.text('Mode', 206, hy, { width: 64, lineBreak: false });
+        doc.text('Amount', 274, hy, { width: 96, align: 'right', lineBreak: false });
+        doc.text('Description', 380, hy, { width: 175, lineBreak: false });
+        doc.moveTo(40, hy + 13).lineTo(555, hy + 13).strokeColor('#DDDDDD').lineWidth(0.5).stroke();
+        doc.y = hy + 18;
+      };
+
+      drawTableHeader();
+
+      for (const tx of transactions.slice(0, 500)) {
+        if (doc.y > 760) {
+          doc.addPage();
+          drawTableHeader();
+        }
+        const y = doc.y;
         const cat = catNames.get(tx.categoryId) ?? 'Uncategorized';
         const sign = tx.type === 'income' ? '+' : '-';
+        doc.fontSize(8.5).font('Helvetica').fillColor('#222222');
+        doc.text(toLocalDateKey(tx.occurredAt, 'Asia/Kolkata'), 40, y, { width: 68, lineBreak: false });
+        doc.text(cat, 112, y, { width: 90, ellipsis: true, lineBreak: false });
+        doc.text(tx.paymentMode, 206, y, { width: 64, ellipsis: true, lineBreak: false });
         doc
-          .fontSize(9)
-          .font('Helvetica')
-          .fillColor('#222222')
-          .text(
-            `${tx.occurredAt.slice(0, 10)}  |  ${cat}  |  ${tx.paymentMode}  |  ${sign}${formatMinorUnits(tx.amountMinor, tx.currency)}  |  ${tx.description || '-'}`,
-          );
+          .fillColor(tx.type === 'income' ? '#047857' : '#BE123C')
+          .text(`${sign}${formatPdfAmount(tx.amountMinor, tx.currency)}`, 274, y, {
+            width: 96,
+            align: 'right',
+            lineBreak: false,
+          });
+        doc
+          .fillColor('#333333')
+          .text(tx.description || '-', 380, y, { width: 175, ellipsis: true, lineBreak: false });
+        doc.y = y + 15;
+      }
+
+      if (transactions.length > 500) {
+        doc.moveDown(0.5);
+        doc
+          .fontSize(8.5)
+          .fillColor('#666666')
+          .text(`Showing latest 500 of ${transactions.length} transactions. Export CSV or Excel for all rows.`, 40);
       }
 
       doc.end();
