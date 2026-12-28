@@ -1,0 +1,103 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { UserProfile } from '@finmanager/shared';
+import { AppRoutes } from '../App';
+import { AuthProvider } from '../contexts/AuthContext';
+import { ThemeProvider } from '../contexts/ThemeContext';
+
+const TEST_USER: UserProfile = {
+  id: '01ARZ3NDEKTSV4RRFFQ69G5FAV',
+  email: 'aarav@example.com',
+  name: 'Aarav Sharma',
+  avatarUrl: null,
+  defaultCurrency: 'INR',
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z',
+};
+
+function renderApp(initialPath = '/', authenticated = true) {
+  window.localStorage.clear();
+  if (authenticated) {
+    window.localStorage.setItem('finmanager-last-user', JSON.stringify(TEST_USER));
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ user: TEST_USER }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+  } else {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ error: { code: 'UNAUTHORIZED', message: 'Auth required' } }), {
+        status: 401,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+  }
+
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <ThemeProvider>
+        <AuthProvider>
+          <MemoryRouter initialEntries={[initialPath]}>
+            <AppRoutes />
+          </MemoryRouter>
+        </AuthProvider>
+      </ThemeProvider>
+    </QueryClientProvider>,
+  );
+}
+
+describe('AppShell & Auth Guard', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('redirects unauthenticated users to /login', async () => {
+    renderApp('/', false);
+    expect(await screen.findByRole('heading', { name: /sign in to finmanager/i })).toBeInTheDocument();
+  });
+
+  it('renders the Overview route when authenticated', async () => {
+    renderApp('/', true);
+    expect(await screen.findByRole('heading', { name: 'Overview' })).toBeInTheDocument();
+  });
+
+  it('toggles theme and persists to localStorage', async () => {
+    const user = userEvent.setup();
+    renderApp('/', true);
+
+    const toggleButtons = await screen.findAllByRole('button', { name: /switch to light theme/i });
+    const firstToggle = toggleButtons[0];
+    expect(firstToggle).toBeDefined();
+    if (!firstToggle) return;
+    await user.click(firstToggle);
+
+    expect(window.localStorage.getItem('finmanager-theme')).toBe('light');
+    expect(document.documentElement.classList.contains('light')).toBe(true);
+  });
+
+  it('opens placeholder modals with keyboard shortcuts N and Cmd/Ctrl+K', async () => {
+    const user = userEvent.setup();
+    renderApp('/', true);
+
+    await screen.findByRole('heading', { name: 'Overview' });
+    await user.keyboard('n');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByText('Transaction Composer')).toBeInTheDocument();
+
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    await user.keyboard('{Control>}k{/Control}');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByText('Quick Search')).toBeInTheDocument();
+  });
+});
