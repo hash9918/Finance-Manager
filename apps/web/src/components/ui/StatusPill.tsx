@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
-import { CloudOff, RefreshCw, CheckCircle2 } from 'lucide-react';
+import { CheckCircle2, CloudOff, RefreshCw } from 'lucide-react';
 import type { SyncStatus } from '@finmanager/shared';
+import { runSync } from '../../sync/syncEngine';
+import { useSyncState } from '../../sync/syncStore';
 
 interface StatusPillProps {
   status?: SyncStatus;
@@ -11,7 +12,6 @@ const STATUS_META: Record<
   SyncStatus,
   {
     label: string;
-    dotClass: string;
     pillClass: string;
     Icon: typeof CheckCircle2;
     spin?: boolean;
@@ -19,14 +19,12 @@ const STATUS_META: Record<
 > = {
   synced: {
     label: 'Synced',
-    dotClass: 'bg-emerald-400',
     pillClass:
       'border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400',
     Icon: CheckCircle2,
   },
   syncing: {
     label: 'Syncing',
-    dotClass: 'bg-amber-400',
     pillClass:
       'border-amber-500/20 bg-amber-500/10 text-amber-600 dark:text-amber-400',
     Icon: RefreshCw,
@@ -34,45 +32,40 @@ const STATUS_META: Record<
   },
   offline: {
     label: 'Offline',
-    dotClass: 'bg-rose-400',
-    pillClass:
-      'border-rose-500/20 bg-rose-500/10 text-rose-600 dark:text-rose-400',
+    pillClass: 'border-rose-500/20 bg-rose-500/10 text-rose-600 dark:text-rose-400',
     Icon: CloudOff,
   },
 };
 
 export function StatusPill({ status, compact = false }: StatusPillProps) {
-  const [isOnline, setIsOnline] = useState<boolean>(() =>
-    typeof navigator !== 'undefined' ? navigator.onLine : true,
-  );
-
-  useEffect(() => {
-    const handleOnline = () => setIsOnline(true);
-    const handleOffline = () => setIsOnline(false);
-
-    window.addEventListener('online', handleOnline);
-    window.addEventListener('offline', handleOffline);
-    return () => {
-      window.removeEventListener('online', handleOnline);
-      window.removeEventListener('offline', handleOffline);
-    };
-  }, []);
-
-  const effectiveStatus: SyncStatus = status ?? (isOnline ? 'synced' : 'offline');
+  const syncState = useSyncState();
+  const effectiveStatus: SyncStatus = status ?? syncState.status;
   const meta = STATUS_META[effectiveStatus];
   const Icon = meta.Icon;
+  const pending = syncState.pendingCount;
 
   return (
-    <span
-      role="status"
-      aria-label={`Sync status: ${meta.label}`}
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${meta.pillClass}`}
+    <button
+      type="button"
+      onClick={() => void runSync()}
+      aria-label={`Sync status: ${meta.label}${pending > 0 ? `, ${pending} pending` : ''}`}
+      title={
+        pending > 0
+          ? `${pending} pending change${pending === 1 ? '' : 's'} — click to sync`
+          : `Status: ${meta.label} — click to sync`
+      }
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${meta.pillClass}`}
     >
       <Icon
         className={`h-3.5 w-3.5 shrink-0 ${meta.spin ? 'animate-spin' : ''}`}
         aria-hidden="true"
       />
       {!compact && <span>{meta.label}</span>}
-    </span>
+      {pending > 0 && (
+        <span className="inline-flex min-w-[18px] items-center justify-center rounded-full bg-current/15 px-1 font-mono text-[10px] font-semibold tabular-nums">
+          {pending}
+        </span>
+      )}
+    </button>
   );
 }

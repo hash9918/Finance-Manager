@@ -6,7 +6,10 @@ import helmet from 'helmet';
 import { logger } from './config/logger.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { createAuthRouter } from './routes/auth.js';
+import { createCategoriesRouter } from './routes/categories.js';
 import { healthRouter } from './routes/health.js';
+import { createSyncRouter } from './routes/sync.js';
+import { createTransactionsRouter } from './routes/transactions.js';
 
 export interface AppOptions {
   corsOrigin: string;
@@ -71,6 +74,10 @@ export function createApp(options: AppOptions): Express {
       googleCallbackUrl: options.googleCallbackUrl,
     }),
   );
+
+  app.use('/api/categories', createCategoriesRouter(jwtAccessSecret));
+  app.use('/api/transactions', createTransactionsRouter(jwtAccessSecret));
+  app.use('/api/sync', createSyncRouter(jwtAccessSecret));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

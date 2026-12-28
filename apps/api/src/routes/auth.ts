@@ -6,6 +6,7 @@ import { requireCsrfHeader } from '../middleware/csrf.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { createRequireAuth } from '../middleware/requireAuth.js';
 import { toUserProfile, UserModel } from '../models/User.js';
+import { seedDefaultCategoriesForUser } from '../services/categoryService.js';
 import {
   clearAuthCookies,
   hashPassword,
@@ -76,6 +77,8 @@ export function createAuthRouter(config: AuthRouterConfig): Router {
         name: input.name,
         defaultCurrency: input.defaultCurrency,
       });
+
+      await seedDefaultCategoriesForUser(user._id);
 
       const { accessToken, refreshToken } = await issueTokenPair(
         user._id,
@@ -257,6 +260,7 @@ export function createAuthRouter(config: AuthRouterConfig): Router {
           googleId: profile.sub,
           defaultCurrency: 'INR',
         });
+        await seedDefaultCategoriesForUser(user._id);
       } else {
         user.googleId = profile.sub;
         if (profile.picture && !user.avatarUrl) {

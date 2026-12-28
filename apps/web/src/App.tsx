@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom';
 import { Toaster } from 'sonner';
@@ -5,11 +6,15 @@ import { ProtectedRoute } from './components/auth/ProtectedRoute';
 import { AppShell } from './components/layout/AppShell';
 import { PwaUpdateToast } from './components/pwa/PwaUpdateToast';
 import { AuthProvider } from './contexts/AuthContext';
+import { PrivacyProvider } from './contexts/PrivacyContext';
 import { ThemeProvider } from './contexts/ThemeContext';
+import { useAuth } from './contexts/useAuth';
 import { useTheme } from './contexts/useTheme';
+import { startSyncEngine } from './sync/syncEngine';
 import { AnalyticsPage } from './pages/AnalyticsPage';
 import { BudgetsPage } from './pages/BudgetsPage';
 import { CalendarPage } from './pages/CalendarPage';
+import { CategoriesPage } from './pages/CategoriesPage';
 import { LoginPage } from './pages/LoginPage';
 import { OverviewPage } from './pages/OverviewPage';
 import { RegisterPage } from './pages/RegisterPage';
@@ -28,9 +33,22 @@ function ThemedToaster() {
   return <Toaster theme={theme} position="top-right" richColors closeButton />;
 }
 
+function SyncManager() {
+  const { user } = useAuth();
+  const userId = user?.id;
+
+  useEffect(() => {
+    if (!userId) return;
+    return startSyncEngine(userId);
+  }, [userId]);
+
+  return null;
+}
+
 function ProtectedShell() {
   return (
     <ProtectedRoute>
+      <SyncManager />
       <AppShell>
         <Outlet />
       </AppShell>
@@ -49,6 +67,7 @@ export function AppRoutes() {
         <Route path="/calendar" element={<CalendarPage />} />
         <Route path="/analytics" element={<AnalyticsPage />} />
         <Route path="/budgets" element={<BudgetsPage />} />
+        <Route path="/categories" element={<CategoriesPage />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />
@@ -60,13 +79,15 @@ export function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
-        <AuthProvider>
-          <BrowserRouter>
-            <AppRoutes />
-            <ThemedToaster />
-            <PwaUpdateToast />
-          </BrowserRouter>
-        </AuthProvider>
+        <PrivacyProvider>
+          <AuthProvider>
+            <BrowserRouter>
+              <AppRoutes />
+              <ThemedToaster />
+              <PwaUpdateToast />
+            </BrowserRouter>
+          </AuthProvider>
+        </PrivacyProvider>
       </ThemeProvider>
     </QueryClientProvider>
   );

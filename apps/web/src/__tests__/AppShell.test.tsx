@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UserProfile } from '@finmanager/shared';
 import { AppRoutes } from '../App';
 import { AuthProvider } from '../contexts/AuthContext';
+import { PrivacyProvider } from '../contexts/PrivacyContext';
 import { ThemeProvider } from '../contexts/ThemeContext';
 
 const TEST_USER: UserProfile = {
@@ -22,12 +23,28 @@ function renderApp(initialPath = '/', authenticated = true) {
   window.localStorage.clear();
   if (authenticated) {
     window.localStorage.setItem('finmanager-last-user', JSON.stringify(TEST_USER));
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(JSON.stringify({ user: TEST_USER }), {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes('/api/categories')) {
+        return new Response(JSON.stringify({ items: [] }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/transactions')) {
+        return new Response(
+          JSON.stringify({ items: [], total: 0, page: 1, limit: 20, totalPages: 0 }),
+          {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          },
+        );
+      }
+      return new Response(JSON.stringify({ user: TEST_USER }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
-      }),
-    );
+      });
+    });
   } else {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response(JSON.stringify({ error: { code: 'UNAUTHORIZED', message: 'Auth required' } }), {
@@ -43,11 +60,13 @@ function renderApp(initialPath = '/', authenticated = true) {
   return render(
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
-        <AuthProvider>
-          <MemoryRouter initialEntries={[initialPath]}>
-            <AppRoutes />
-          </MemoryRouter>
-        </AuthProvider>
+        <PrivacyProvider>
+          <AuthProvider>
+            <MemoryRouter initialEntries={[initialPath]}>
+              <AppRoutes />
+            </MemoryRouter>
+          </AuthProvider>
+        </PrivacyProvider>
       </ThemeProvider>
     </QueryClientProvider>,
   );
@@ -82,14 +101,14 @@ describe('AppShell & Auth Guard', () => {
     expect(document.documentElement.classList.contains('light')).toBe(true);
   });
 
-  it('opens placeholder modals with keyboard shortcuts N and Cmd/Ctrl+K', async () => {
+  it('opens Quick Add drawer and Search modal with keyboard shortcuts N and Cmd/Ctrl+K', async () => {
     const user = userEvent.setup();
     renderApp('/', true);
 
     await screen.findByRole('heading', { name: 'Overview' });
     await user.keyboard('n');
     expect(screen.getByRole('dialog')).toBeInTheDocument();
-    expect(screen.getByText('Transaction Composer')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Quick Add' })).toBeInTheDocument();
 
     await user.keyboard('{Escape}');
     await waitFor(() => {

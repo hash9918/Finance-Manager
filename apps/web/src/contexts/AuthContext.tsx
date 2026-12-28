@@ -7,6 +7,7 @@ import type {
   RegisterInput,
   UserProfile,
 } from '@finmanager/shared';
+import { clearLocalDatabase } from '../db/database';
 import { ApiError, apiFetch } from '../lib/apiClient';
 import { AuthContext } from './useAuth';
 
@@ -42,7 +43,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const meQuery = useQuery<UserProfile | null>({
     queryKey: AUTH_QUERY_KEY,
-    initialData: () => readCachedUser(),
+    initialData: () => readCachedUser() ?? undefined,
+    initialDataUpdatedAt: 0,
     retry: false,
     staleTime: 60 * 1000,
     queryFn: async () => {
@@ -99,6 +101,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
     onSettled: () => {
       writeCachedUser(null);
+      void clearLocalDatabase();
       queryClient.setQueryData(AUTH_QUERY_KEY, null);
       queryClient.clear();
     },
