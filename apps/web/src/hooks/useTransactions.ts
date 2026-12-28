@@ -37,6 +37,7 @@ export function useTransactions(query: Partial<TransactionListQuery> = {}) {
 
 export function useCreateTransaction() {
   return useMutation({
+    networkMode: 'always',
     mutationFn: (input: CreateTransactionInput) =>
       transactionRepo.create({
         ...input,
@@ -47,6 +48,7 @@ export function useCreateTransaction() {
 
 export function useUpdateTransaction() {
   return useMutation({
+    networkMode: 'always',
     mutationFn: ({ id, input }: { id: string; input: UpdateTransactionInput }) =>
       transactionRepo.update(id, input),
   });
@@ -54,6 +56,7 @@ export function useUpdateTransaction() {
 
 export function useDeleteTransaction() {
   return useMutation({
+    networkMode: 'always',
     mutationFn: (id: string) => transactionRepo.remove(id),
   });
 }

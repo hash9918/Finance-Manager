@@ -25,6 +25,25 @@ function renderApp(initialPath = '/', authenticated = true) {
     window.localStorage.setItem('finmanager-last-user', JSON.stringify(TEST_USER));
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes('/api/sync/pull')) {
+        return new Response(
+          JSON.stringify({
+            cursor: 0,
+            changes: { categories: [], transactions: [] },
+            hasMore: false,
+          }),
+          {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          },
+        );
+      }
+      if (url.includes('/api/sync/push')) {
+        return new Response(JSON.stringify({ results: [], cursor: 0 }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
       if (url.includes('/api/categories')) {
         return new Response(JSON.stringify({ items: [] }), {
           status: 200,

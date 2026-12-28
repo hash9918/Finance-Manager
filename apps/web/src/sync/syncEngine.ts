@@ -107,7 +107,8 @@ async function pullChanges(): Promise<void> {
     lastSyncAt: null,
   };
 
-  let cursor = meta.cursor;
+  const localCategoryCount = await db.categories.count();
+  let cursor = localCategoryCount === 0 ? 0 : meta.cursor;
   let hasMore = true;
 
   while (hasMore) {
@@ -221,9 +222,8 @@ export function startSyncEngine(userId: string): () => void {
 
   const handleOffline = () => {
     clearTimers();
-    void refreshPendingCount().then((pendingCount) => {
-      setSyncState({ status: 'offline', pendingCount });
-    });
+    setSyncState({ status: 'offline' });
+    void refreshPendingCount();
   };
 
   const handleVisibilityChange = () => {
@@ -235,6 +235,19 @@ export function startSyncEngine(userId: string): () => void {
   window.addEventListener('online', handleOnline);
   window.addEventListener('offline', handleOffline);
   document.addEventListener('visibilitychange', handleVisibilityChange);
+
+  let lastKnownOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
+  const connectivityCheckTimer = window.setInterval(() => {
+    const currentlyOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
+    if (currentlyOnline !== lastKnownOnline) {
+      lastKnownOnline = currentlyOnline;
+      if (currentlyOnline) {
+        handleOnline();
+      } else {
+        handleOffline();
+      }
+    }
+  }, 1000);
 
   periodicTimer = window.setInterval(() => {
     if (document.visibilityState === 'visible') {
@@ -251,6 +264,7 @@ export function startSyncEngine(userId: string): () => void {
     window.removeEventListener('online', handleOnline);
     window.removeEventListener('offline', handleOffline);
     document.removeEventListener('visibilitychange', handleVisibilityChange);
+    window.clearInterval(connectivityCheckTimer);
     if (periodicTimer !== null) {
       window.clearInterval(periodicTimer);
       periodicTimer = null;

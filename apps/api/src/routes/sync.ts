@@ -13,7 +13,10 @@ import { CategoryModel, toCategoryDTO } from '../models/Category.js';
 import { getCurrentServerSeq, nextServerSeq } from '../models/SyncCounter.js';
 import { SyncOpLogModel } from '../models/SyncOpLog.js';
 import { toTransactionDTO, TransactionModel } from '../models/Transaction.js';
-import { seedDefaultCategoriesForUser } from '../services/categoryService.js';
+import {
+  backfillMissingServerSeq,
+  seedDefaultCategoriesForUser,
+} from '../services/categoryService.js';
 import { computeTransactionHash } from '../services/hashService.js';
 
 export function createSyncRouter(jwtAccessSecret: string): Router {
@@ -150,7 +153,7 @@ export function createSyncRouter(jwtAccessSecret: string): Router {
               existing.updatedAt = clientUpdatedAt;
               await existing.save({ timestamps: false });
             } else {
-              await CategoryModel.collection.insertOne({
+              await new CategoryModel({
                 _id: op.entityId,
                 userId,
                 name: parsed.data.name,
@@ -162,7 +165,7 @@ export function createSyncRouter(jwtAccessSecret: string): Router {
                 deletedAt: null,
                 createdAt: new Date(op.createdAt),
                 updatedAt: clientUpdatedAt,
-              });
+              }).save({ timestamps: false });
             }
 
             await SyncOpLogModel.create({
@@ -301,7 +304,7 @@ export function createSyncRouter(jwtAccessSecret: string): Router {
               existing.updatedAt = clientUpdatedAt;
               await existing.save({ timestamps: false });
             } else {
-              await TransactionModel.collection.insertOne({
+              await new TransactionModel({
                 _id: op.entityId,
                 userId,
                 type: parsed.data.type,
@@ -317,7 +320,7 @@ export function createSyncRouter(jwtAccessSecret: string): Router {
                 deletedAt: null,
                 createdAt: new Date(op.createdAt),
                 updatedAt: clientUpdatedAt,
-              });
+              }).save({ timestamps: false });
             }
 
             await SyncOpLogModel.create({
@@ -363,6 +366,7 @@ export function createSyncRouter(jwtAccessSecret: string): Router {
 
       if (cursor === 0) {
         await seedDefaultCategoriesForUser(userId);
+        await backfillMissingServerSeq(userId);
       }
 
       const [categories, transactions] = await Promise.all([

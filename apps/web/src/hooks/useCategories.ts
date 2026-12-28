@@ -34,6 +34,7 @@ export function useCategories() {
 
 export function useCreateCategory() {
   return useMutation({
+    networkMode: 'always',
     mutationFn: (input: CreateCategoryInput) =>
       categoryRepo.create({
         ...input,
@@ -44,6 +45,7 @@ export function useCreateCategory() {
 
 export function useUpdateCategory() {
   return useMutation({
+    networkMode: 'always',
     mutationFn: ({ id, input }: { id: string; input: UpdateCategoryInput }) =>
       categoryRepo.update(id, input),
   });
@@ -51,6 +53,7 @@ export function useUpdateCategory() {
 
 export function useDeleteCategory() {
   return useMutation({
+    networkMode: 'always',
     mutationFn: (id: string) => categoryRepo.remove(id),
   });
 }
