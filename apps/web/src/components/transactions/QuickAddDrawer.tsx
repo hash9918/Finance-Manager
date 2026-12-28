@@ -25,6 +25,10 @@ import {
   useCreateTransaction,
   useUpdateTransaction,
 } from '../../hooks/useTransactions';
+import {
+  evaluateAmountExpression,
+  hasMathOperator,
+} from '../../lib/amountExpression';
 import { scanReceiptImage } from '../../lib/receiptOcr';
 import { CategoryIcon } from '../ui/CategoryIcon';
 
@@ -32,6 +36,7 @@ type DrawerTab = 'expense' | 'income' | 'recurring';
 
 const PAYMENT_MODES: PaymentMode[] = PaymentModeSchema.options;
 const KEYPAD_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'backspace'] as const;
+const MATH_OPERATORS = ['+', '-', '×', '÷'] as const;
 
 interface QuickAddDrawerProps {
   open: boolean;
@@ -157,22 +162,44 @@ export function QuickAddDrawer({
     setAmountRaw((prev) => {
       if (key === 'backspace') return prev.slice(0, -1);
       if (key === '.') {
-        if (prev.includes('.')) return prev;
-        return prev ? `${prev}.` : '0.';
+        // Only prevent duplicate dot within the CURRENT number segment
+        const segments = prev.split(/[+\-*×/÷]/);
+        const current = segments[segments.length - 1] ?? '';
+        if (current.includes('.')) return prev;
+        return current ? `${prev}.` : `${prev}0.`;
       }
-      const next = prev === '0' ? key : `${prev}${key}`;
-      if (!/^\d*(?:\.\d{0,2})?$/.test(next)) return prev;
-      return next;
+      return `${prev}${key}`;
     });
+  };
+
+  const applyOperator = (op: (typeof MATH_OPERATORS)[number]) => {
+    setOcrHighlighted((prev) => ({ ...prev, amount: false }));
+    setAmountRaw((prev) => {
+      if (!prev) return prev;
+      const last = prev[prev.length - 1] ?? '';
+      if (['+', '-', '*', '/', '×', '÷'].includes(last)) {
+        return `${prev.slice(0, -1)}${op}`;
+      }
+      return `${prev}${op}`;
+    });
+  };
+
+  const evaluateExpressionNow = () => {
+    const result = evaluateAmountExpression(amountRaw);
+    if (result === null || result < 0) return;
+    setAmountRaw(Number.isInteger(result) ? String(result) : result.toFixed(2));
   };
 
   const handleAmountChange = (value: string) => {
     setOcrHighlighted((prev) => ({ ...prev, amount: false }));
-    const cleaned = value.replace(/[^0-9.]/g, '');
-    if (/^\d*(?:\.\d{0,2})?$/.test(cleaned)) {
-      setAmountRaw(cleaned);
-    }
+    const cleaned = value.replace(/[^0-9.+\-*/×÷]/g, '');
+    setAmountRaw(cleaned);
   };
+
+  const expressionPreview = useMemo(() => {
+    if (!hasMathOperator(amountRaw)) return null;
+    return evaluateAmountExpression(amountRaw);
+  }, [amountRaw]);
 
   const applyTemplate = (tpl: RecurringTemplate) => {
     setRecurringType(tpl.type);
@@ -250,7 +277,12 @@ export function QuickAddDrawer({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    const amountMinor = parseMajorToMinor(amountRaw, currency);
+    const evaluated = hasMathOperator(amountRaw)
+      ? evaluateAmountExpression(amountRaw)
+      : null;
+    const normalizedMajor =
+      evaluated !== null ? evaluated.toFixed(2) : amountRaw;
+    const amountMinor = parseMajorToMinor(normalizedMajor, currency);
     if (amountMinor === null || amountMinor <= 0) {
       toast.error('Please enter a valid amount greater than zero');
       amountInputRef.current?.focus();
@@ -523,8 +555,48 @@ export function QuickAddDrawer({
                   placeholder="0.00"
                   value={amountRaw}
                   onChange={(e) => handleAmountChange(e.target.value)}
-                  className="w-48 bg-transparent text-center font-mono text-4xl font-bold tabular-nums text-foreground placeholder:text-muted/40 focus:outline-none"
+                  className="w-full max-w-[16rem] bg-transparent text-center font-mono text-4xl font-bold tabular-nums text-foreground placeholder:text-muted/40 focus:outline-none"
                 />
+              </div>
+
+              {/* Quick inline math operators for adding items or splitting costs */}
+              <div className="flex flex-wrap items-center justify-center gap-1.5">
+                {MATH_OPERATORS.map((op) => (
+                  <button
+                    key={op}
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => applyOperator(op)}
+                    aria-label={
+                      op === '+'
+                        ? 'Add'
+                        : op === '-'
+                          ? 'Subtract'
+                          : op === '×'
+                            ? 'Multiply'
+                            : 'Divide'
+                    }
+                    className="flex h-8 w-9 items-center justify-center rounded-lg border border-subtle bg-surface/70 font-mono text-sm font-semibold text-foreground transition-colors active:scale-95 hover:bg-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                  >
+                    {op}
+                  </button>
+                ))}
+                {hasMathOperator(amountRaw) && (
+                  <button
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={evaluateExpressionNow}
+                    aria-label="Calculate total"
+                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-2.5 font-mono text-xs font-semibold tabular-nums text-indigo-400 transition-colors active:scale-95 hover:bg-indigo-500/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                  >
+                    <span>=</span>
+                    <span>
+                      {expressionPreview !== null
+                        ? `${currencySymbol}${expressionPreview.toFixed(2)}`
+                        : '…'}
+                    </span>
+                  </button>
+                )}
               </div>
 
               {/* Horizontally scrollable category chips */}
@@ -772,9 +844,9 @@ export function QuickAddDrawer({
                 </div>
               </div>
 
-              {/* Custom numeric keypad */}
+              {/* Custom numeric keypad — hidden on mobile so native numeric keyboard is used */}
               {tab !== 'recurring' && (
-                <div className="grid grid-cols-3 gap-1.5" aria-label="Numeric keypad">
+                <div className="hidden grid-cols-3 gap-1.5 md:grid" aria-label="Numeric keypad">
                   {KEYPAD_KEYS.map((key) => (
                     <button
                       key={key}
