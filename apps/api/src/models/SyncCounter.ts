@@ -35,6 +35,20 @@ export async function nextServerSeq(userId: string): Promise<number> {
 }
 
 /**
+ * Atomically allocate a contiguous range of `count` monotonic serverSeq values
+ * for bulk operations (returns the first allocated sequence number).
+ */
+export async function nextServerSeqRange(userId: string, count: number): Promise<number> {
+  if (count <= 0) return 0;
+  const doc = await SyncCounterModel.findOneAndUpdate(
+    { _id: userId },
+    { $inc: { seq: count } },
+    { upsert: true, new: true },
+  );
+  return doc.seq - count + 1;
+}
+
+/**
  * Read the current highest serverSeq for a user without incrementing it.
  */
 export async function getCurrentServerSeq(userId: string): Promise<number> {

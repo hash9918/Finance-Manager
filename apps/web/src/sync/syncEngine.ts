@@ -15,6 +15,7 @@ export const MAX_OUTBOX_ATTEMPTS = 5;
 
 let isSyncing = false;
 let pendingRerun = false;
+let activeSyncPromise: Promise<void> | null = null;
 let backoffAttempts = 0;
 let backoffTimer: number | null = null;
 let periodicTimer: number | null = null;
@@ -233,52 +234,61 @@ export async function runSync(database: FinManagerDB = db): Promise<void> {
 
   if (isSyncing) {
     pendingRerun = true;
+    if (activeSyncPromise) {
+      await activeSyncPromise;
+    }
     return;
   }
 
-  isSyncing = true;
-  setSyncState({ status: 'syncing' });
+  const execute = async (): Promise<void> => {
+    isSyncing = true;
+    setSyncState({ status: 'syncing' });
 
-  try {
-    const { syncedCount, hadErrors, newlyQuarantined } = await pushOutbox(database);
-    await pullChanges(database);
+    try {
+      const { syncedCount, hadErrors, newlyQuarantined } = await pushOutbox(database);
+      await pullChanges(database);
 
-    const { pendingCount, failedCount } = await refreshPendingCounts(database);
+      const { pendingCount, failedCount } = await refreshPendingCounts(database);
 
-    if (newlyQuarantined > 0) {
-      toast.error(
-        `${newlyQuarantined} change${newlyQuarantined === 1 ? '' : 's'} failed to sync after ${MAX_OUTBOX_ATTEMPTS} attempts`,
-      );
-    }
+      if (newlyQuarantined > 0) {
+        toast.error(
+          `${newlyQuarantined} change${newlyQuarantined === 1 ? '' : 's'} failed to sync after ${MAX_OUTBOX_ATTEMPTS} attempts`,
+        );
+      }
 
-    if (syncedCount > 0) {
-      toast.success(
-        syncedCount === 1 ? '1 entry synced' : `${syncedCount} entries synced`,
-      );
-    }
+      if (syncedCount > 0) {
+        toast.success(
+          syncedCount === 1 ? '1 entry synced' : `${syncedCount} entries synced`,
+        );
+      }
 
-    if (hadErrors || pendingCount > 0) {
-      setSyncState({ status: 'offline', pendingCount, failedCount });
+      if (hadErrors || pendingCount > 0) {
+        setSyncState({ status: 'offline', pendingCount, failedCount });
+        if (typeof navigator === 'undefined' || navigator.onLine) {
+          scheduleBackoff();
+        }
+      } else {
+        backoffAttempts = 0;
+        setSyncState({ status: 'synced', pendingCount: 0, failedCount });
+      }
+    } catch {
+      await refreshPendingCounts(database);
+      setSyncState({ status: 'offline' });
       if (typeof navigator === 'undefined' || navigator.onLine) {
         scheduleBackoff();
       }
-    } else {
-      backoffAttempts = 0;
-      setSyncState({ status: 'synced', pendingCount: 0, failedCount });
+    } finally {
+      isSyncing = false;
+      activeSyncPromise = null;
+      if (pendingRerun) {
+        pendingRerun = false;
+        await runSync(database);
+      }
     }
-  } catch {
-    await refreshPendingCounts(database);
-    setSyncState({ status: 'offline' });
-    if (typeof navigator === 'undefined' || navigator.onLine) {
-      scheduleBackoff();
-    }
-  } finally {
-    isSyncing = false;
-    if (pendingRerun) {
-      pendingRerun = false;
-      void runSync(database);
-    }
-  }
+  };
+
+  activeSyncPromise = execute();
+  await activeSyncPromise;
 }
 
 export function kickSyncDebounced(): void {
@@ -301,6 +311,7 @@ export function stopSyncEngine(): void {
   activeUserId = null;
   isSyncing = false;
   pendingRerun = false;
+  activeSyncPromise = null;
   backoffAttempts = 0;
   clearTimers();
 }

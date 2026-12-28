@@ -13,7 +13,7 @@ import { AppError } from '../middleware/errorHandler.js';
 import { createRequireAuth } from '../middleware/requireAuth.js';
 import { BudgetModel, type BudgetDocument } from '../models/Budget.js';
 import { CategoryModel, type CategoryDocument } from '../models/Category.js';
-import { nextServerSeq } from '../models/SyncCounter.js';
+import { nextServerSeqRange } from '../models/SyncCounter.js';
 import { TransactionModel, type TransactionDocument } from '../models/Transaction.js';
 import { UserModel } from '../models/User.js';
 import { computeTransactionHash } from '../services/hashService.js';
@@ -443,93 +443,145 @@ export function createBackupRouter(jwtAccessSecret: string): Router {
       }
 
       // Commit phase: only runs after full validation & staging succeeded
-      if (mode === 'overwrite') {
-        const now = new Date();
-        for (const c of existingCats) {
-          if (c.deletedAt === null) {
-            c.deletedAt = now;
-            c.serverSeq = await nextServerSeq(userId);
-            await c.save();
-          }
-        }
-        for (const t of existingTxs) {
-          if (t.deletedAt === null) {
-            t.deletedAt = now;
-            t.serverSeq = await nextServerSeq(userId);
-            await t.save();
-          }
-        }
-        for (const b of existingBudgets) {
-          if (b.deletedAt === null) {
-            b.deletedAt = now;
-            b.serverSeq = await nextServerSeq(userId);
-            await b.save();
-          }
-        }
-      }
+      const overwriteCats =
+        mode === 'overwrite' ? existingCats.filter((c) => c.deletedAt === null) : [];
+      const overwriteTxs =
+        mode === 'overwrite' ? existingTxs.filter((t) => t.deletedAt === null) : [];
+      const overwriteBudgets =
+        mode === 'overwrite' ? existingBudgets.filter((b) => b.deletedAt === null) : [];
 
-      for (const c of stagedCategoriesToCreate) {
-        const seq = await nextServerSeq(userId);
-        await new CategoryModel({
-          ...c,
-          userId,
-          serverSeq: seq,
-          deletedAt: null,
-        }).save({ timestamps: false });
-      }
-      for (const u of stagedCategoriesToUpdate) {
-        u.doc.name = u.name;
-        u.doc.icon = u.icon;
-        u.doc.color = u.color;
-        u.doc.type = u.type;
-        u.doc.updatedAt = u.updatedAt;
-        u.doc.serverSeq = await nextServerSeq(userId);
-        await u.doc.save({ timestamps: false });
-      }
+      const totalOps =
+        overwriteCats.length +
+        overwriteTxs.length +
+        overwriteBudgets.length +
+        stagedCategoriesToCreate.length +
+        stagedCategoriesToUpdate.length +
+        stagedTransactionsToCreate.length +
+        stagedTransactionsToUpdate.length +
+        stagedBudgetsToCreate.length +
+        stagedBudgetsToUpdate.length;
 
-      for (const t of stagedTransactionsToCreate) {
-        const seq = await nextServerSeq(userId);
-        await new TransactionModel({
-          ...t,
-          userId,
-          serverSeq: seq,
-          deletedAt: null,
-        }).save({ timestamps: false });
-      }
-      for (const u of stagedTransactionsToUpdate) {
-        u.doc.type = u.type;
-        u.doc.amountMinor = u.amountMinor;
-        u.doc.currency = u.currency;
-        u.doc.categoryId = u.categoryId;
-        u.doc.paymentMode = u.paymentMode;
-        u.doc.occurredAt = u.occurredAt;
-        u.doc.description = u.description;
-        u.doc.tags = u.tags;
-        u.doc.hash = u.hash;
-        u.doc.updatedAt = u.updatedAt;
-        u.doc.serverSeq = await nextServerSeq(userId);
-        await u.doc.save({ timestamps: false });
-      }
+      let seq = await nextServerSeqRange(userId, totalOps);
+      const now = new Date();
+      const CHUNK_SIZE = 500;
 
-      for (const b of stagedBudgetsToCreate) {
-        const seq = await nextServerSeq(userId);
-        await new BudgetModel({
-          ...b,
-          userId,
-          serverSeq: seq,
-          deletedAt: null,
-        }).save({ timestamps: false });
-      }
-      for (const u of stagedBudgetsToUpdate) {
-        u.doc.categoryId = u.categoryId;
-        u.doc.month = u.month;
-        u.doc.isRecurringMonthly = u.isRecurringMonthly;
-        u.doc.limitMinor = u.limitMinor;
-        u.doc.currency = u.currency;
-        u.doc.updatedAt = u.updatedAt;
-        u.doc.serverSeq = await nextServerSeq(userId);
-        await u.doc.save({ timestamps: false });
-      }
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const runBulkInChunks = async (model: { bulkWrite: (ops: any[], opts?: any) => Promise<unknown> }, ops: any[]) => {
+        for (let i = 0; i < ops.length; i += CHUNK_SIZE) {
+          await model.bulkWrite(ops.slice(i, i + CHUNK_SIZE), { ordered: false });
+        }
+      };
+
+      const catOps = [
+        ...overwriteCats.map((c) => ({
+          updateOne: {
+            filter: { _id: c._id, userId },
+            update: { $set: { deletedAt: now, serverSeq: seq++ } },
+          },
+        })),
+        ...stagedCategoriesToCreate.map((c) => ({
+          insertOne: {
+            document: {
+              ...c,
+              userId,
+              serverSeq: seq++,
+              deletedAt: null,
+            },
+          },
+        })),
+        ...stagedCategoriesToUpdate.map((u) => ({
+          updateOne: {
+            filter: { _id: u.doc._id, userId },
+            update: {
+              $set: {
+                name: u.name,
+                icon: u.icon,
+                color: u.color,
+                type: u.type,
+                updatedAt: u.updatedAt,
+                serverSeq: seq++,
+              },
+            },
+          },
+        })),
+      ];
+      await runBulkInChunks(CategoryModel, catOps);
+
+      const txOps = [
+        ...overwriteTxs.map((t) => ({
+          updateOne: {
+            filter: { _id: t._id, userId },
+            update: { $set: { deletedAt: now, serverSeq: seq++ } },
+          },
+        })),
+        ...stagedTransactionsToCreate.map((t) => ({
+          insertOne: {
+            document: {
+              ...t,
+              userId,
+              serverSeq: seq++,
+              deletedAt: null,
+            },
+          },
+        })),
+        ...stagedTransactionsToUpdate.map((u) => ({
+          updateOne: {
+            filter: { _id: u.doc._id, userId },
+            update: {
+              $set: {
+                type: u.type,
+                amountMinor: u.amountMinor,
+                currency: u.currency,
+                categoryId: u.categoryId,
+                paymentMode: u.paymentMode,
+                occurredAt: u.occurredAt,
+                description: u.description,
+                tags: u.tags,
+                hash: u.hash,
+                updatedAt: u.updatedAt,
+                serverSeq: seq++,
+              },
+            },
+          },
+        })),
+      ];
+      await runBulkInChunks(TransactionModel, txOps);
+
+      const budgetOps = [
+        ...overwriteBudgets.map((b) => ({
+          updateOne: {
+            filter: { _id: b._id, userId },
+            update: { $set: { deletedAt: now, serverSeq: seq++ } },
+          },
+        })),
+        ...stagedBudgetsToCreate.map((b) => ({
+          insertOne: {
+            document: {
+              ...b,
+              userId,
+              serverSeq: seq++,
+              deletedAt: null,
+            },
+          },
+        })),
+        ...stagedBudgetsToUpdate.map((u) => ({
+          updateOne: {
+            filter: { _id: u.doc._id, userId },
+            update: {
+              $set: {
+                categoryId: u.categoryId,
+                month: u.month,
+                isRecurringMonthly: u.isRecurringMonthly,
+                limitMinor: u.limitMinor,
+                currency: u.currency,
+                updatedAt: u.updatedAt,
+                serverSeq: seq++,
+              },
+            },
+          },
+        })),
+      ];
+      await runBulkInChunks(BudgetModel, budgetOps);
 
       res.status(200).json(report);
     } catch (err) {

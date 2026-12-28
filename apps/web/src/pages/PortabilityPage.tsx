@@ -70,6 +70,9 @@ export function PortabilityPage() {
   const [showFormatGuide, setShowFormatGuide] = useState(false);
   const [purgeConfirmText, setPurgeConfirmText] = useState('');
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [restoreStage, setRestoreStage] = useState<'idle' | 'uploading' | 'syncing' | 'done'>(
+    'idle',
+  );
   const [isBusy, setIsBusy] = useState(false);
 
   const bounds = useMemo(() => {
@@ -219,6 +222,7 @@ export function PortabilityPage() {
     setParsedBackup(null);
     setEncryptedEnvelope(null);
     setConfirmOverwriteText('');
+    setRestoreStage('idle');
 
     try {
       const lowerName = file.name.toLowerCase();
@@ -315,17 +319,21 @@ export function PortabilityPage() {
     }
 
     setIsBusy(true);
+    setRestoreStage('uploading');
     try {
       const report = await apiFetch<RestoreReport>('/api/backup/restore', {
         method: 'POST',
         body: JSON.stringify({ mode: restoreMode, dryRun: false, backup: parsedBackup }),
       });
       setPreviewReport(report);
+      setRestoreStage('syncing');
       await runSync();
+      setRestoreStage('done');
       toast.success(
-        `Restored ${report.added.transactions} transactions & ${report.added.categories} categories`,
+        `Uploaded & synced: ${report.added.transactions} added, ${report.updated.transactions} updated (${report.skippedDuplicates.transactions} duplicates skipped)`,
       );
     } catch (err) {
+      setRestoreStage('idle');
       toast.error(err instanceof ApiError ? err.message : 'Restore failed');
     } finally {
       setIsBusy(false);
@@ -663,10 +671,39 @@ export function PortabilityPage() {
             </div>
           )}
 
-          {rawFileText && previewReport && (
-            <div className="rounded-xl border border-subtle bg-surface/50 p-3 text-xs space-y-1.5">
+          {parsedBackup && (restoreStage === 'uploading' || restoreStage === 'syncing') && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="rounded-xl border border-indigo-500/30 bg-indigo-500/10 p-3 text-xs space-y-1"
+            >
               <p className="font-semibold text-foreground">
-                {previewReport.dryRun ? 'Dry-Run Preview' : 'Restore Complete'} ({previewReport.mode})
+                {restoreStage === 'uploading'
+                  ? `Uploading ${parsedBackup.transactions.length} transactions, ${parsedBackup.categories.length} categories, and ${parsedBackup.budgets.length} budgets to database...`
+                  : `Saved on server (${previewReport?.added.transactions ?? 0} added, ${previewReport?.updated.transactions ?? 0} updated, ${previewReport?.skippedDuplicates.transactions ?? 0} skipped). Syncing to local database...`}
+              </p>
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface">
+                <div
+                  className={`h-full rounded-full bg-indigo-500 transition-all duration-300 ${
+                    restoreStage === 'uploading' ? 'w-1/2 animate-pulse' : 'w-5/6 animate-pulse'
+                  }`}
+                />
+              </div>
+            </div>
+          )}
+
+          {rawFileText && previewReport && restoreStage !== 'uploading' && restoreStage !== 'syncing' && (
+            <div
+              className={`rounded-xl border p-3 text-xs space-y-1.5 ${
+                previewReport.dryRun
+                  ? 'border-subtle bg-surface/50'
+                  : 'border-emerald-500/30 bg-emerald-500/10'
+              }`}
+            >
+              <p className="font-semibold text-foreground">
+                {previewReport.dryRun
+                  ? `Dry-Run Preview (${previewReport.mode})`
+                  : `Restore Complete & Synced (${previewReport.mode})`}
               </p>
               <p className="text-muted">
                 Added: {previewReport.added.categories} cats, {previewReport.added.transactions} txs,{' '}
@@ -704,7 +741,13 @@ export function PortabilityPage() {
               onClick={() => void handleConfirmRestore()}
               className="w-full rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-semibold text-white transition-opacity hover:bg-emerald-500 disabled:opacity-50"
             >
-              {isBusy ? 'Processing...' : `Confirm ${restoreMode === 'overwrite' ? 'Overwrite' : 'Merge'} Restore`}
+              {restoreStage === 'uploading'
+                ? `Uploading ${parsedBackup.transactions.length} transactions to DB...`
+                : restoreStage === 'syncing'
+                  ? 'Syncing to local device...'
+                  : isBusy
+                    ? 'Processing...'
+                    : `Confirm ${restoreMode === 'overwrite' ? 'Overwrite' : 'Merge'} Restore (${parsedBackup.transactions.length} txs)`}
             </button>
           )}
         </div>
