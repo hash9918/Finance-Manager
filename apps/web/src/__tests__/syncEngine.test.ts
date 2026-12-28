@@ -58,7 +58,7 @@ describe('SyncEngine pushOutbox, pullChanges, and quarantine', () => {
               {
                 ...created,
                 name: 'Books & Courses',
-                updatedAt: '2026-12-28T15:00:00.000Z',
+                updatedAt: '2099-01-01T00:00:00.000Z',
               },
             ],
             transactions: [],

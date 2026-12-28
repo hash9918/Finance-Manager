@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Navigate, useLocation } from 'react-router-dom';
+import { Link, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/useAuth';
 import { Skeleton, SkeletonCard } from '../ui/Skeleton';
 
@@ -59,9 +59,17 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
           <SkeletonCard lines={4} />
 
           {showColdStartHint && (
-            <p className="text-center text-xs text-muted">
-              Waking up the server &amp; loading your data… this can take a few seconds after idle.
-            </p>
+            <div className="space-y-2 text-center">
+              <p className="text-xs text-muted">
+                Waking up the server &amp; loading your data… this can take a few seconds after idle.
+              </p>
+              <Link
+                to="/login"
+                className="inline-block text-xs font-medium text-indigo-400 hover:underline"
+              >
+                Go to Login page
+              </Link>
+            </div>
           )}
         </div>
       </div>

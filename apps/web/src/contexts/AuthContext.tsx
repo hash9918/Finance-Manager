@@ -107,8 +107,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     },
     onSettled: () => {
-      queryClient.setQueryData(AUTH_QUERY_KEY, null);
       queryClient.clear();
+      queryClient.setQueryData(AUTH_QUERY_KEY, null);
     },
   });
 
@@ -131,8 +131,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await apiFetch<{ ok: true }>('/api/account', { method: 'DELETE' });
     writeCachedUser(null);
     await clearLocalDatabase();
-    queryClient.setQueryData(AUTH_QUERY_KEY, null);
     queryClient.clear();
+    queryClient.setQueryData(AUTH_QUERY_KEY, null);
   }, [queryClient]);
 
   const isOfflineSession =
