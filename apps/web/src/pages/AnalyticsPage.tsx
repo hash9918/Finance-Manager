@@ -380,7 +380,10 @@ export function AnalyticsPage() {
                         axisLine={false}
                         tickLine={false}
                       />
-                      <Tooltip content={<ChartTooltip currency={currency} />} />
+                      <Tooltip
+                        content={<ChartTooltip currency={currency} />}
+                        cursor={{ fill: 'rgba(148, 163, 184, 0.08)', radius: 6 }}
+                      />
                       <Bar dataKey="incomeMinor" name="Income" fill="#10B981" radius={[6, 6, 0, 0]} maxBarSize={28} />
                       <Bar dataKey="expenseMinor" name="Expense" fill="#F43F5E" radius={[6, 6, 0, 0]} maxBarSize={28} />
                     </BarChart>
@@ -433,7 +436,14 @@ export function AnalyticsPage() {
                         axisLine={false}
                         tickLine={false}
                       />
-                      <Tooltip content={<ChartTooltip currency={currency} />} />
+                      <Tooltip
+                        content={<ChartTooltip currency={currency} />}
+                        cursor={{
+                          stroke: 'rgba(148, 163, 184, 0.35)',
+                          strokeWidth: 1,
+                          strokeDasharray: '4 4',
+                        }}
+                      />
                       <ReferenceLine
                         y={velocity.averageDailyMinor}
                         stroke="#F59E0B"
@@ -518,7 +528,14 @@ export function AnalyticsPage() {
                     axisLine={false}
                     tickLine={false}
                   />
-                  <Tooltip content={<ChartTooltip currency={currency} />} />
+                  <Tooltip
+                    content={<ChartTooltip currency={currency} />}
+                    cursor={{
+                      stroke: 'rgba(148, 163, 184, 0.35)',
+                      strokeWidth: 1,
+                      strokeDasharray: '4 4',
+                    }}
+                  />
                   <Line
                     type="monotone"
                     dataKey="currentYearMinor"

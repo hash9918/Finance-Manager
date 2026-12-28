@@ -137,34 +137,15 @@ export function HeroBento({
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-      {/* Virtual Wallet Card */}
-      <div className="relative overflow-hidden rounded-3xl border border-white/10 bg-[#111117] p-6 text-white shadow-card-dark lg:col-span-2">
-        {/* Subtle texture & ambient wallet glows */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 opacity-[0.07]"
-          style={{
-            backgroundImage:
-              'radial-gradient(circle at 1px 1px, rgba(255,255,255,0.8) 1px, transparent 0)',
-            backgroundSize: '18px 18px',
-          }}
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -right-16 -top-20 h-64 w-64 rounded-full bg-indigo-500/30 blur-3xl"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -bottom-24 left-12 h-56 w-56 rounded-full bg-violet-600/25 blur-3xl"
-        />
-
+      {/* Minimal Balance Summary Card */}
+      <div className="relative overflow-hidden rounded-3xl border border-subtle bg-card p-6 text-foreground shadow-sm dark:shadow-card-dark lg:col-span-2">
         <div className="relative z-10 flex h-full flex-col justify-between gap-6">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <p className="text-xs font-medium uppercase tracking-wider text-zinc-400">
+              <p className="text-xs font-medium uppercase tracking-wider text-muted">
                 Net Balance · This Month
               </p>
-              <p className="mt-2 font-mono text-3xl font-bold tracking-tight tabular-nums sm:text-4xl">
+              <p className="mt-2 font-mono text-3xl font-bold tracking-tight tabular-nums text-foreground sm:text-4xl">
                 {maskAmount(summary.netMinor)}
               </p>
             </div>
@@ -174,7 +155,7 @@ export function HeroBento({
               onClick={togglePrivacyBlur}
               aria-label={privacyBlur ? 'Show balances' : 'Hide balances'}
               title={privacyBlur ? 'Show balances' : 'Hide balances'}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-zinc-300 backdrop-blur transition-colors hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-subtle bg-surface/60 text-muted transition-colors hover:bg-surface hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             >
               {privacyBlur ? (
                 <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -185,26 +166,26 @@ export function HeroBento({
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="flex items-center justify-between rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3 backdrop-blur-sm">
+            <div className="flex items-center justify-between rounded-2xl border border-subtle bg-surface/50 px-4 py-3">
               <div>
-                <p className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-400">
+                <p className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
                   <ArrowDownLeft className="h-3.5 w-3.5" aria-hidden="true" />
                   Income
                 </p>
-                <p className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-white">
+                <p className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-foreground">
                   {maskAmount(summary.totalIncomeMinor)}
                 </p>
               </div>
               <MiniSparkline values={incomeSeries} stroke="#10B981" />
             </div>
 
-            <div className="flex items-center justify-between rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3 backdrop-blur-sm">
+            <div className="flex items-center justify-between rounded-2xl border border-subtle bg-surface/50 px-4 py-3">
               <div>
-                <p className="inline-flex items-center gap-1 text-[11px] font-medium text-rose-400">
+                <p className="inline-flex items-center gap-1 text-[11px] font-medium text-rose-600 dark:text-rose-400">
                   <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
                   Expenses
                 </p>
-                <p className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-white">
+                <p className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-foreground">
                   {maskAmount(summary.totalExpenseMinor)}
                 </p>
               </div>
@@ -270,7 +251,7 @@ export function HeroBento({
         </div>
 
         <Link
-          to="/budgets"
+          to="/manage?tab=budgets"
           className="mt-4 inline-flex items-center justify-center gap-1.5 rounded-xl border border-subtle bg-surface/60 py-2 text-xs font-medium text-foreground transition-colors hover:bg-surface"
         >
           <span>Manage Budgets</span>

@@ -1,11 +1,9 @@
 import { CURRENCY_CONFIG } from '@finmanager/shared';
 import { motion } from 'framer-motion';
 import {
-  CalendarClock,
   ChevronLeft,
   ChevronRight,
   Download,
-  FolderKanban,
   LogOut,
   Plus,
   Search,
@@ -43,7 +41,13 @@ export function DesktopSidebar({
       }`}
     >
       {/* Brand header */}
-      <div className="flex h-16 items-center justify-between border-b border-subtle px-4">
+      <div
+        className={`flex border-b border-subtle ${
+          collapsed
+            ? 'flex-col items-center justify-center gap-2 px-2 py-3'
+            : 'h-16 items-center justify-between px-4'
+        }`}
+      >
         <div className="flex items-center gap-2.5 overflow-hidden">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-glow-brand">
             <Wallet className="h-5 w-5" aria-hidden="true" />
@@ -64,7 +68,7 @@ export function DesktopSidebar({
           type="button"
           onClick={onToggleCollapse}
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          className="rounded-lg p-1.5 text-muted hover:bg-surface hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-surface hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
         >
           {collapsed ? (
             <ChevronRight className="h-4 w-4" aria-hidden="true" />
@@ -80,8 +84,9 @@ export function DesktopSidebar({
           type="button"
           onClick={onNewTransaction}
           aria-label="New transaction (shortcut N)"
-          className={`flex w-full items-center justify-between rounded-xl bg-gradient-to-r from-indigo-500 to-violet-600 px-3 py-2.5 text-sm font-medium text-white shadow-glow-brand transition-opacity hover:opacity-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
-            collapsed ? 'justify-center px-0' : ''
+          title={collapsed ? 'New Transaction (N)' : undefined}
+          className={`flex items-center rounded-xl bg-gradient-to-r from-indigo-500 to-violet-600 text-sm font-medium text-white shadow-glow-brand transition-opacity hover:opacity-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
+            collapsed ? 'mx-auto h-10 w-10 justify-center px-0' : 'w-full justify-between px-3 py-2.5'
           }`}
         >
           <span className="flex items-center gap-2">
@@ -99,8 +104,9 @@ export function DesktopSidebar({
           type="button"
           onClick={onOpenSearch}
           aria-label="Search (shortcut Cmd+K)"
-          className={`flex w-full items-center justify-between rounded-xl border border-subtle bg-surface/70 px-3 py-2 text-sm text-muted transition-colors hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
-            collapsed ? 'justify-center px-0' : ''
+          title={collapsed ? 'Search (⌘K)' : undefined}
+          className={`flex items-center rounded-xl border border-subtle bg-surface/70 text-sm text-muted transition-colors hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+            collapsed ? 'mx-auto h-10 w-10 justify-center px-0' : 'w-full justify-between px-3 py-2'
           }`}
         >
           <span className="flex items-center gap-2">
@@ -149,30 +155,6 @@ export function DesktopSidebar({
         })}
 
         <NavLink
-          to="/categories"
-          title={collapsed ? 'Categories' : undefined}
-          className={({ isActive }) =>
-            `relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
-              collapsed ? 'justify-center' : ''
-            } ${isActive ? 'text-foreground' : 'text-muted hover:text-foreground'}`
-          }
-        >
-          {({ isActive }) => (
-            <>
-              {isActive && (
-                <motion.span
-                  layoutId="desktop-active-tab"
-                  transition={{ type: 'spring', stiffness: 450, damping: 35 }}
-                  className="absolute inset-0 rounded-xl border border-subtle bg-surface shadow-sm"
-                />
-              )}
-              <FolderKanban className="relative z-10 h-4 w-4 shrink-0" aria-hidden="true" />
-              {!collapsed && <span className="relative z-10">Categories</span>}
-            </>
-          )}
-        </NavLink>
-
-        <NavLink
           to="/portability"
           title={collapsed ? 'Export & Backup' : undefined}
           className={({ isActive }) =>
@@ -192,30 +174,6 @@ export function DesktopSidebar({
               )}
               <Download className="relative z-10 h-4 w-4 shrink-0" aria-hidden="true" />
               {!collapsed && <span className="relative z-10">Export &amp; Backup</span>}
-            </>
-          )}
-        </NavLink>
-
-        <NavLink
-          to="/recurring"
-          title={collapsed ? 'Recurring Rules' : undefined}
-          className={({ isActive }) =>
-            `relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
-              collapsed ? 'justify-center' : ''
-            } ${isActive ? 'text-foreground' : 'text-muted hover:text-foreground'}`
-          }
-        >
-          {({ isActive }) => (
-            <>
-              {isActive && (
-                <motion.span
-                  layoutId="desktop-active-tab"
-                  transition={{ type: 'spring', stiffness: 450, damping: 35 }}
-                  className="absolute inset-0 rounded-xl border border-subtle bg-surface shadow-sm"
-                />
-              )}
-              <CalendarClock className="relative z-10 h-4 w-4 shrink-0" aria-hidden="true" />
-              {!collapsed && <span className="relative z-10">Recurring</span>}
             </>
           )}
         </NavLink>

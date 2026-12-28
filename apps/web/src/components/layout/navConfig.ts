@@ -2,12 +2,12 @@ import {
   BarChart3,
   CalendarDays,
   LayoutDashboard,
-  PieChart,
+  SlidersHorizontal,
   type LucideIcon,
 } from 'lucide-react';
 
 export interface NavTab {
-  id: 'overview' | 'calendar' | 'analytics' | 'budgets';
+  id: 'overview' | 'calendar' | 'analytics' | 'manage';
   label: string;
   to: string;
   Icon: LucideIcon;
@@ -17,5 +17,5 @@ export const NAV_TABS: NavTab[] = [
   { id: 'overview', label: 'Overview', to: '/', Icon: LayoutDashboard },
   { id: 'calendar', label: 'Calendar', to: '/calendar', Icon: CalendarDays },
   { id: 'analytics', label: 'Analytics', to: '/analytics', Icon: BarChart3 },
-  { id: 'budgets', label: 'Budgets', to: '/budgets', Icon: PieChart },
+  { id: 'manage', label: 'Manage', to: '/manage', Icon: SlidersHorizontal },
 ];

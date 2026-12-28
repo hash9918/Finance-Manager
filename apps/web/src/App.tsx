@@ -25,14 +25,8 @@ const LazyCalendarPage = lazy(() =>
 const LazyAnalyticsPage = lazy(() =>
   import('./pages/AnalyticsPage').then((m) => ({ default: m.AnalyticsPage })),
 );
-const LazyBudgetsPage = lazy(() =>
-  import('./pages/BudgetsPage').then((m) => ({ default: m.BudgetsPage })),
-);
-const LazyCategoriesPage = lazy(() =>
-  import('./pages/CategoriesPage').then((m) => ({ default: m.CategoriesPage })),
-);
-const LazyRecurringPage = lazy(() =>
-  import('./pages/RecurringPage').then((m) => ({ default: m.RecurringPage })),
+const LazyManagePage = lazy(() =>
+  import('./pages/ManagePage').then((m) => ({ default: m.ManagePage })),
 );
 const LazyPortabilityPage = lazy(() =>
   import('./pages/PortabilityPage').then((m) => ({ default: m.PortabilityPage })),
@@ -100,9 +94,10 @@ export function AppRoutes() {
         <Route path="/" element={<OverviewPage />} />
         <Route path="/calendar" element={<LazyCalendarPage />} />
         <Route path="/analytics" element={<LazyAnalyticsPage />} />
-        <Route path="/budgets" element={<LazyBudgetsPage />} />
-        <Route path="/categories" element={<LazyCategoriesPage />} />
-        <Route path="/recurring" element={<LazyRecurringPage />} />
+        <Route path="/manage" element={<LazyManagePage />} />
+        <Route path="/budgets" element={<Navigate to="/manage?tab=budgets" replace />} />
+        <Route path="/categories" element={<Navigate to="/manage?tab=categories" replace />} />
+        <Route path="/recurring" element={<Navigate to="/manage?tab=recurring" replace />} />
         <Route path="/portability" element={<LazyPortabilityPage />} />
       </Route>
 

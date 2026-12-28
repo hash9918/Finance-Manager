@@ -44,15 +44,6 @@ export function AppShell({ children }: AppShellProps) {
 
   return (
     <div className="relative flex min-h-dvh bg-canvas text-foreground">
-      {/* Ambient radial background glows */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 overflow-hidden"
-      >
-        <div className="absolute -left-32 -top-32 h-96 w-96 rounded-full bg-indigo-500/10 blur-3xl dark:bg-indigo-500/15" />
-        <div className="absolute -bottom-32 right-0 h-96 w-96 rounded-full bg-violet-600/10 blur-3xl dark:bg-violet-600/15" />
-      </div>
-
       <DesktopSidebar
         collapsed={sidebarCollapsed}
         onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}

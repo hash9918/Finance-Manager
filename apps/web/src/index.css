@@ -4,26 +4,26 @@
 
 :root {
   color-scheme: light;
-  --bg-canvas: #f8fafc;
+  --bg-canvas: #fafafa;
   --bg-card: #ffffff;
-  --bg-surface: #f1f5f9;
+  --bg-surface: #f4f4f5;
   --text-primary: #09090b;
   --text-muted: #52525b;
-  --border-subtle: rgba(15, 23, 42, 0.1);
-  --shimmer-base: rgba(15, 23, 42, 0.06);
-  --shimmer-highlight: rgba(15, 23, 42, 0.12);
+  --border-subtle: rgba(9, 9, 11, 0.08);
+  --shimmer-base: rgba(9, 9, 11, 0.05);
+  --shimmer-highlight: rgba(9, 9, 11, 0.11);
 }
 
 .dark {
   color-scheme: dark;
   --bg-canvas: #09090b;
-  --bg-card: #121215;
+  --bg-card: #111113;
   --bg-surface: #18181b;
-  --text-primary: #fafafa;
-  --text-muted: #b4b4bd;
-  --border-subtle: rgba(255, 255, 255, 0.1);
-  --shimmer-base: rgba(255, 255, 255, 0.05);
-  --shimmer-highlight: rgba(255, 255, 255, 0.11);
+  --text-primary: #f4f4f5;
+  --text-muted: #a1a1aa;
+  --border-subtle: rgba(255, 255, 255, 0.09);
+  --shimmer-base: rgba(255, 255, 255, 0.04);
+  --shimmer-highlight: rgba(255, 255, 255, 0.12);
 }
 
 @layer base {
@@ -77,13 +77,13 @@
 
 .skeleton-shimmer {
   background: linear-gradient(
-    90deg,
-    var(--shimmer-base) 25%,
+    100deg,
+    var(--shimmer-base) 20%,
     var(--shimmer-highlight) 50%,
-    var(--shimmer-base) 75%
+    var(--shimmer-base) 80%
   );
   background-size: 200% 100%;
-  animation: shimmer 1.8s ease-in-out infinite;
+  animation: shimmer 1.5s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
