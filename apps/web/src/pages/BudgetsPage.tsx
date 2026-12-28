@@ -22,7 +22,13 @@ import { useAuth } from '../contexts/useAuth';
 import { usePrivacy } from '../contexts/usePrivacy';
 import { useBudgets } from '../hooks/useBudgets';
 import { useCategories } from '../hooks/useCategories';
-import { useTransactions } from '../hooks/useTransactions';
+import { useTransactionsInRange } from '../hooks/useTransactions';
+
+function shiftDateString(dateStr: string, deltaDays: number): string {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const dt = new Date(Date.UTC(y ?? 2026, (m ?? 1) - 1, (d ?? 1) + deltaDays));
+  return dt.toISOString().slice(0, 10);
+}
 
 function currentMonthString(): string {
   const now = new Date();
@@ -72,13 +78,27 @@ export function BudgetsPage() {
 
   const { data: categories = [] } = useCategories();
   const { data: budgets = [], isLoading: budgetsLoading } = useBudgets();
-  const { data: txPage, isLoading: txLoading } = useTransactions({ page: 1, limit: 500 });
+  const monthRange = useMemo(() => {
+    const [y, m] = month.split('-').map(Number);
+    const lastDay = new Date(Date.UTC(y ?? 2026, m ?? 1, 0)).getUTCDate();
+    const startStr = `${month}-01`;
+    const endStr = `${month}-${String(lastDay).padStart(2, '0')}`;
+    return {
+      fromIso: `${shiftDateString(startStr, -1)}T00:00:00.000Z`,
+      toIso: `${shiftDateString(endStr, 1)}T23:59:59.999Z`,
+    };
+  }, [month]);
+
+  const { data: monthTxs, isLoading: txLoading } = useTransactionsInRange(
+    monthRange.fromIso,
+    monthRange.toIso,
+  );
 
   const isLoading = budgetsLoading || txLoading;
 
   const spending = useMemo(
-    () => computeMonthlySpendingByCategory(txPage?.items ?? [], month),
-    [txPage?.items, month],
+    () => computeMonthlySpendingByCategory(monthTxs, month, 'Asia/Kolkata'),
+    [monthTxs, month],
   );
 
   const effective = useMemo(

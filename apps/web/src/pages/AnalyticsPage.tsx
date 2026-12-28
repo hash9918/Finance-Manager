@@ -73,10 +73,13 @@ export function AnalyticsPage() {
     [preset, customFrom, customTo],
   );
 
-  // Pull a 2-year window so YoY comparison works seamlessly offline
+  // Pull a 2-year window (padded by ±1 day for Asia/Kolkata midnight boundaries) so YoY works offline
   const yoyStartYear = Number(bounds.toDate.slice(0, 4)) - 1;
-  const queryFromIso = `${Math.min(yoyStartYear, Number(bounds.fromDate.slice(0, 4)))}-01-01T00:00:00.000Z`;
-  const queryToIso = `${bounds.toDate}T23:59:59.999Z`;
+  const minYear = Math.min(yoyStartYear, Number(bounds.fromDate.slice(0, 4)));
+  const endDateObj = new Date(`${bounds.toDate}T00:00:00.000Z`);
+  endDateObj.setUTCDate(endDateObj.getUTCDate() + 1);
+  const queryFromIso = `${minYear - 1}-12-31T00:00:00.000Z`;
+  const queryToIso = `${endDateObj.toISOString().slice(0, 10)}T23:59:59.999Z`;
 
   const { data: categories = [] } = useCategories();
   const { data: allTransactions, isLoading } = useTransactionsInRange(queryFromIso, queryToIso);

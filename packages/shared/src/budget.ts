@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { toLocalDateKey } from './analytics.js';
 import { CurrencyCodeSchema } from './currency.js';
 import type { Transaction } from './transaction.js';
 
@@ -99,10 +100,12 @@ export interface MonthlySpendingSummary {
 /**
  * Pure aggregation of monthly spending per category from a list of transactions.
  * Ignores soft-deleted records and only counts 'expense' transactions toward category spend.
+ * Uses the given IANA timezone (default Asia/Kolkata) so month totals match Analytics.
  */
 export function computeMonthlySpendingByCategory(
   transactions: Array<Pick<Transaction, 'type' | 'amountMinor' | 'categoryId' | 'occurredAt' | 'deletedAt'>>,
   monthYYYYMM: string,
+  timeZone = 'Asia/Kolkata',
 ): MonthlySpendingSummary {
   let totalExpenseMinor = 0;
   let totalIncomeMinor = 0;
@@ -110,7 +113,8 @@ export function computeMonthlySpendingByCategory(
 
   for (const tx of transactions) {
     if (tx.deletedAt !== null) continue;
-    if (!tx.occurredAt.startsWith(monthYYYYMM)) continue;
+    const localDateKey = toLocalDateKey(tx.occurredAt, timeZone);
+    if (!localDateKey.startsWith(monthYYYYMM)) continue;
 
     if (tx.type === 'income') {
       totalIncomeMinor += tx.amountMinor;

@@ -5,6 +5,7 @@ import {
   CURRENCY_CONFIG,
   formatMinorUnits,
   resolveEffectiveBudgetsForMonth,
+  toLocalDateKey,
   type Budget,
   type Category,
   type CurrencyCode,
@@ -76,23 +77,25 @@ export function HeroBento({
   const { privacyBlur, togglePrivacyBlur } = usePrivacy();
   const symbol = CURRENCY_CONFIG[currency].symbol;
 
-  const currentMonth = useMemo(() => {
-    const now = new Date();
-    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-  }, []);
+  const currentMonth = useMemo(
+    () => toLocalDateKey(new Date().toISOString(), 'Asia/Kolkata').slice(0, 7),
+    [],
+  );
 
   const summary = useMemo(
-    () => computeMonthlySpendingByCategory(transactions, currentMonth),
+    () => computeMonthlySpendingByCategory(transactions, currentMonth, 'Asia/Kolkata'),
     [transactions, currentMonth],
   );
 
-  // Build 6-bucket sparklines for the current month
+  // Build 6-bucket sparklines for the current month in Asia/Kolkata
   const { incomeSeries, expenseSeries } = useMemo(() => {
     const inc = [0, 0, 0, 0, 0, 0];
     const exp = [0, 0, 0, 0, 0, 0];
     for (const tx of transactions) {
-      if (tx.deletedAt !== null || !tx.occurredAt.startsWith(currentMonth)) continue;
-      const day = Number(tx.occurredAt.slice(8, 10)) || 1;
+      if (tx.deletedAt !== null) continue;
+      const dateKey = toLocalDateKey(tx.occurredAt, 'Asia/Kolkata');
+      if (!dateKey.startsWith(currentMonth)) continue;
+      const day = Number(dateKey.slice(8, 10)) || 1;
       const bucket = Math.min(5, Math.floor((day - 1) / 5));
       if (tx.type === 'income') {
         inc[bucket] = (inc[bucket] ?? 0) + tx.amountMinor;

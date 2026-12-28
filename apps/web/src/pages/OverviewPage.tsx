@@ -1,5 +1,9 @@
 import { useMemo } from 'react';
-import { computeMonthlySpendingByCategory } from '@finmanager/shared';
+import {
+  computeMonthlySpendingByCategory,
+  getPeriodDateRange,
+  toLocalDateKey,
+} from '@finmanager/shared';
 import { ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { HeroBento } from '../components/overview/HeroBento';
@@ -9,14 +13,38 @@ import { Skeleton, SkeletonCard } from '../components/ui/Skeleton';
 import { useAuth } from '../contexts/useAuth';
 import { useBudgets } from '../hooks/useBudgets';
 import { useCategories } from '../hooks/useCategories';
-import { useTransactions } from '../hooks/useTransactions';
+import { useTransactionsInRange } from '../hooks/useTransactions';
+
+function shiftDateString(dateStr: string, deltaDays: number): string {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const dt = new Date(Date.UTC(y ?? 2026, (m ?? 1) - 1, (d ?? 1) + deltaDays));
+  return dt.toISOString().slice(0, 10);
+}
 
 export function OverviewPage() {
   const { user } = useAuth();
   const currency = user?.defaultCurrency ?? 'INR';
   const { data: categories = [], isLoading: catsLoading } = useCategories();
   const { data: budgets = [], isLoading: budgetsLoading } = useBudgets();
-  const { data: txPage, isLoading: txLoading } = useTransactions({ page: 1, limit: 200 });
+
+  const currentMonth = useMemo(
+    () => toLocalDateKey(new Date().toISOString(), 'Asia/Kolkata').slice(0, 7),
+    [],
+  );
+
+  const monthRange = useMemo(() => {
+    const bounds = getPeriodDateRange('this_month', new Date(), 'Asia/Kolkata');
+    // Pad by ±1 day in UTC so IST midnight transactions are never clipped
+    return {
+      fromIso: `${shiftDateString(bounds.fromDate, -1)}T00:00:00.000Z`,
+      toIso: `${shiftDateString(bounds.toDate, 1)}T23:59:59.999Z`,
+    };
+  }, []);
+
+  const { data: allItems, isLoading: txLoading } = useTransactionsInRange(
+    monthRange.fromIso,
+    monthRange.toIso,
+  );
   const isInitialLoading = catsLoading || budgetsLoading || txLoading;
 
   const categoryMap = useMemo(() => {
@@ -25,20 +53,15 @@ export function OverviewPage() {
     return map;
   }, [categories]);
 
-  const allItems = useMemo(() => txPage?.items ?? [], [txPage]);
-
-  const currentMonth = useMemo(() => {
-    const now = new Date();
-    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-  }, []);
-
   const currentMonthLabel = useMemo(() => {
-    const now = new Date();
-    return new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric' }).format(now);
-  }, []);
+    const [y, m] = currentMonth.split('-').map(Number);
+    return new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric' }).format(
+      new Date(y ?? 2026, (m ?? 1) - 1, 1),
+    );
+  }, [currentMonth]);
 
   const monthlySummary = useMemo(
-    () => computeMonthlySpendingByCategory(allItems, currentMonth),
+    () => computeMonthlySpendingByCategory(allItems, currentMonth, 'Asia/Kolkata'),
     [allItems, currentMonth],
   );
 
