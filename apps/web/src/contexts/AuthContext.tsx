@@ -9,6 +9,7 @@ import type {
 } from '@finmanager/shared';
 import { clearLocalDatabase } from '../db/database';
 import { ApiError, apiFetch } from '../lib/apiClient';
+import { stopSyncEngine } from '../sync/syncEngine';
 import { AuthContext } from './useAuth';
 
 const LAST_USER_STORAGE_KEY = 'finmanager-last-user';
@@ -97,11 +98,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logoutMutation = useMutation({
     mutationFn: async () => {
-      await apiFetch<LogoutResponse>('/api/auth/logout', { method: 'POST' });
+      stopSyncEngine();
+      try {
+        await apiFetch<LogoutResponse>('/api/auth/logout', { method: 'POST' });
+      } finally {
+        writeCachedUser(null);
+        await clearLocalDatabase();
+      }
     },
     onSettled: () => {
-      writeCachedUser(null);
-      void clearLocalDatabase();
       queryClient.setQueryData(AUTH_QUERY_KEY, null);
       queryClient.clear();
     },

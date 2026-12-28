@@ -35,6 +35,30 @@ export function useTransactions(query: Partial<TransactionListQuery> = {}) {
   };
 }
 
+export function useTransactionsInRange(fromIso?: string, toIso?: string) {
+  const { user } = useAuth();
+  const userId = user?.id;
+
+  const data = useLiveQuery(
+    async () => {
+      if (!userId) return [];
+      const lower = fromIso ?? '0000-01-01T00:00:00.000Z';
+      const upper = toIso ?? '9999-12-31T23:59:59.999Z';
+      const rows = await db.transactions
+        .where('[userId+occurredAt]')
+        .between([userId, lower], [userId, upper], true, true)
+        .toArray();
+      return rows.filter((tx) => tx.deletedAt === null);
+    },
+    [userId, fromIso, toIso],
+  );
+
+  return {
+    data: data ?? [],
+    isLoading: data === undefined,
+  };
+}
+
 export function useCreateTransaction() {
   return useMutation({
     networkMode: 'always',

@@ -4,12 +4,14 @@ import type { SyncStatus } from '@finmanager/shared';
 export interface SyncStateSnapshot {
   status: SyncStatus;
   pendingCount: number;
+  failedCount: number;
   lastSyncAt: string | null;
 }
 
 let snapshot: SyncStateSnapshot = {
   status: typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'synced',
   pendingCount: 0,
+  failedCount: 0,
   lastSyncAt: null,
 };
 
@@ -24,6 +26,7 @@ export function setSyncState(partial: Partial<SyncStateSnapshot>): void {
   if (
     next.status === snapshot.status &&
     next.pendingCount === snapshot.pendingCount &&
+    next.failedCount === snapshot.failedCount &&
     next.lastSyncAt === snapshot.lastSyncAt
   ) {
     return;

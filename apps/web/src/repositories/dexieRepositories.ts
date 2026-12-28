@@ -1,27 +1,45 @@
 import { ulid } from 'ulid';
-import type {
-  Category,
-  CreateCategoryInput,
-  CreateTransactionInput,
-  PaginatedTransactions,
-  Transaction,
-  TransactionListQuery,
-  UpdateCategoryInput,
-  UpdateTransactionInput,
+import {
+  buildTransactionHashPayload,
+  type Budget,
+  type Category,
+  type CreateBudgetInput,
+  type CreateCategoryInput,
+  type CreateTransactionInput,
+  type PaginatedTransactions,
+  type Transaction,
+  type TransactionListQuery,
+  type UpdateBudgetInput,
+  type UpdateCategoryInput,
+  type UpdateTransactionInput,
 } from '@finmanager/shared';
 import { db, type FinManagerDB, type LocalTransaction, type OutboxEntry } from '../db/database';
-import type { CategoryRepository, TransactionRepository } from './types';
+import type { BudgetRepository, CategoryRepository, TransactionRepository } from './types';
 
 function readCurrentUserId(): string {
-  if (typeof window === 'undefined') return 'local-user';
-  try {
-    const raw = window.localStorage.getItem('finmanager-last-user');
-    if (!raw) return 'local-user';
-    const parsed = JSON.parse(raw) as { id?: string };
-    return parsed.id ?? 'local-user';
-  } catch {
-    return 'local-user';
+  if (typeof window === 'undefined') {
+    throw new Error('Cannot resolve authenticated user outside browser context');
   }
+  const raw = window.localStorage.getItem('finmanager-last-user');
+  if (!raw) {
+    throw new Error('No authenticated user session found');
+  }
+  const parsed = JSON.parse(raw) as { id?: string };
+  if (!parsed.id) {
+    throw new Error('Invalid user session in localStorage');
+  }
+  return parsed.id;
+}
+
+async function computeLocalSha256(payload: string): Promise<string> {
+  if (typeof crypto !== 'undefined' && crypto.subtle) {
+    const encoded = new TextEncoder().encode(payload);
+    const digest = await crypto.subtle.digest('SHA-256', encoded);
+    return Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+  return `local-${payload.length}`;
 }
 
 let onWriteCallback: (() => void) | null = null;
@@ -246,6 +264,16 @@ export function createDexieTransactionRepository(
       const userId = getUserId();
       const id = input.id ?? ulid();
       const now = new Date().toISOString();
+      const hash = await computeLocalSha256(
+        buildTransactionHashPayload({
+          userId,
+          occurredAtIso: input.occurredAt,
+          amountMinor: input.amountMinor,
+          type: input.type,
+          categoryId: input.categoryId,
+          description: input.description ?? '',
+        }),
+      );
 
       const record: LocalTransaction = {
         id,
@@ -258,7 +286,7 @@ export function createDexieTransactionRepository(
         occurredAt: input.occurredAt,
         description: input.description ?? '',
         tags: input.tags ?? [],
-        hash: 'pending-local-hash',
+        hash,
         createdAt: now,
         updatedAt: now,
         deletedAt: null,
@@ -369,6 +397,153 @@ export function createDexieTransactionRepository(
         const op: OutboxEntry = {
           opId: ulid(),
           entity: 'transaction',
+          entityId: id,
+          operation: 'delete',
+          payload: {},
+          clientUpdatedAt: now,
+          createdAt: now,
+          attempts: 0,
+          lastError: null,
+        };
+
+        await database.outbox.add(op);
+      });
+
+      notifyLocalWrite();
+    },
+  };
+}
+
+export function createDexieBudgetRepository(
+  database: FinManagerDB = db,
+  getUserId: () => string = readCurrentUserId,
+): BudgetRepository {
+  return {
+    async list(): Promise<Budget[]> {
+      const userId = getUserId();
+      const rows = await database.budgets.where('userId').equals(userId).toArray();
+      return rows.filter((b) => b.deletedAt === null);
+    },
+
+    async getById(id: string): Promise<Budget> {
+      const row = await database.budgets.get(id);
+      if (!row || row.deletedAt !== null || row.userId !== getUserId()) {
+        throw new Error('Budget not found');
+      }
+      return row;
+    },
+
+    async create(input: CreateBudgetInput): Promise<Budget> {
+      const userId = getUserId();
+      const id = input.id ?? ulid();
+      const now = new Date().toISOString();
+
+      const record: Budget = {
+        id,
+        userId,
+        categoryId: input.categoryId ?? null,
+        month: input.month ?? null,
+        isRecurringMonthly: input.isRecurringMonthly ?? true,
+        limitMinor: input.limitMinor,
+        currency: input.currency ?? 'INR',
+        createdAt: now,
+        updatedAt: now,
+        deletedAt: null,
+      };
+
+      const op: OutboxEntry = {
+        opId: ulid(),
+        entity: 'budget',
+        entityId: id,
+        operation: 'upsert',
+        payload: {
+          categoryId: record.categoryId,
+          month: record.month,
+          isRecurringMonthly: record.isRecurringMonthly,
+          limitMinor: record.limitMinor,
+          currency: record.currency,
+        },
+        clientUpdatedAt: now,
+        createdAt: now,
+        attempts: 0,
+        lastError: null,
+      };
+
+      await database.transaction('rw', [database.budgets, database.outbox], async () => {
+        await database.budgets.put(record);
+        await database.outbox.add(op);
+      });
+
+      notifyLocalWrite();
+      return record;
+    },
+
+    async update(id: string, input: UpdateBudgetInput): Promise<Budget> {
+      const userId = getUserId();
+      const now = new Date().toISOString();
+      let updated!: Budget;
+
+      await database.transaction('rw', [database.budgets, database.outbox], async () => {
+        const existing = await database.budgets.get(id);
+        if (!existing || existing.deletedAt !== null || existing.userId !== userId) {
+          throw new Error('Budget not found');
+        }
+
+        updated = {
+          ...existing,
+          categoryId: input.categoryId !== undefined ? input.categoryId : existing.categoryId,
+          month: input.month !== undefined ? input.month : existing.month,
+          isRecurringMonthly: input.isRecurringMonthly ?? existing.isRecurringMonthly,
+          limitMinor: input.limitMinor ?? existing.limitMinor,
+          currency: input.currency ?? existing.currency,
+          updatedAt: now,
+        };
+
+        const op: OutboxEntry = {
+          opId: ulid(),
+          entity: 'budget',
+          entityId: id,
+          operation: 'upsert',
+          payload: {
+            categoryId: updated.categoryId,
+            month: updated.month,
+            isRecurringMonthly: updated.isRecurringMonthly,
+            limitMinor: updated.limitMinor,
+            currency: updated.currency,
+          },
+          clientUpdatedAt: now,
+          createdAt: now,
+          attempts: 0,
+          lastError: null,
+        };
+
+        await database.budgets.put(updated);
+        await database.outbox.add(op);
+      });
+
+      notifyLocalWrite();
+      return updated;
+    },
+
+    async remove(id: string): Promise<void> {
+      const userId = getUserId();
+      const now = new Date().toISOString();
+
+      await database.transaction('rw', [database.budgets, database.outbox], async () => {
+        const existing = await database.budgets.get(id);
+        if (!existing || existing.deletedAt !== null || existing.userId !== userId) {
+          throw new Error('Budget not found');
+        }
+
+        await database.budgets.put({
+          ...existing,
+          deletedAt: now,
+          updatedAt: now,
+        });
+
+        const op: OutboxEntry = {
+          opId: ulid(),
+          entity: 'budget',
           entityId: id,
           operation: 'delete',
           payload: {},

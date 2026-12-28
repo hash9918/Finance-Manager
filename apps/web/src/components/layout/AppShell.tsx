@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { SearchFilterDrawer } from '../search/SearchFilterDrawer';
 import { QuickAddDrawer } from '../transactions/QuickAddDrawer';
-import { SearchCommandModal } from '../placeholders/SearchCommandModal';
 import { BottomNav } from './BottomNav';
 import { DesktopSidebar } from './DesktopSidebar';
 import { MobileHeader } from './MobileHeader';
@@ -70,7 +70,7 @@ export function AppShell({ children }: AppShellProps) {
         <BottomNav onNewTransaction={() => setNewTxOpen(true)} />
       </div>
 
-      <SearchCommandModal open={searchOpen} onClose={() => setSearchOpen(false)} />
+      <SearchFilterDrawer open={searchOpen} onClose={() => setSearchOpen(false)} />
       <QuickAddDrawer open={newTxOpen} onClose={() => setNewTxOpen(false)} />
     </div>
   );

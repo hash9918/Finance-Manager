@@ -1,6 +1,6 @@
 import type { SyncPullResponse, SyncPushResponse } from '@finmanager/shared';
 import { toast } from 'sonner';
-import { db } from '../db/database';
+import { db, type FinManagerDB } from '../db/database';
 import { apiFetch } from '../lib/apiClient';
 import { registerOnLocalWrite } from '../repositories/dexieRepositories';
 import { setSyncState } from './syncStore';
@@ -10,6 +10,7 @@ const PERIODIC_INTERVAL_MS = 30_000;
 const BASE_BACKOFF_MS = 1_000;
 const MAX_BACKOFF_MS = 30_000;
 const PUSH_BATCH_SIZE = 100;
+export const MAX_OUTBOX_ATTEMPTS = 5;
 
 let isSyncing = false;
 let pendingRerun = false;
@@ -17,12 +18,26 @@ let backoffAttempts = 0;
 let backoffTimer: number | null = null;
 let periodicTimer: number | null = null;
 let writeDebounceTimer: number | null = null;
+let connectivityCheckTimer: number | null = null;
 let activeUserId: string | null = null;
+let activeCleanup: (() => void) | null = null;
 
-async function refreshPendingCount(): Promise<number> {
-  const count = await db.outbox.count();
-  setSyncState({ pendingCount: count });
-  return count;
+async function refreshPendingCounts(database: FinManagerDB = db): Promise<{
+  pendingCount: number;
+  failedCount: number;
+}> {
+  const all = await database.outbox.toArray();
+  let pendingCount = 0;
+  let failedCount = 0;
+  for (const op of all) {
+    if (op.attempts >= MAX_OUTBOX_ATTEMPTS) {
+      failedCount += 1;
+    } else {
+      pendingCount += 1;
+    }
+  }
+  setSyncState({ pendingCount, failedCount });
+  return { pendingCount, failedCount };
 }
 
 function scheduleBackoff(): void {
@@ -46,11 +61,22 @@ function clearTimers(): void {
   }
 }
 
-async function pushOutbox(): Promise<number> {
+export async function pushOutbox(database: FinManagerDB = db): Promise<{
+  syncedCount: number;
+  hadErrors: boolean;
+  newlyQuarantined: number;
+}> {
   let syncedCount = 0;
+  let hadErrors = false;
+  let newlyQuarantined = 0;
 
   while (true) {
-    const batch = await db.outbox.orderBy('createdAt').limit(PUSH_BATCH_SIZE).toArray();
+    const batch = await database.outbox
+      .orderBy('createdAt')
+      .filter((op) => op.attempts < MAX_OUTBOX_ATTEMPTS)
+      .limit(PUSH_BATCH_SIZE)
+      .toArray();
+
     if (batch.length === 0) break;
 
     const res = await apiFetch<SyncPushResponse>('/api/sync/push', {
@@ -78,10 +104,15 @@ async function pushOutbox(): Promise<number> {
         removableIds.push(result.opId);
         if (result.status === 'applied') syncedCount += 1;
       } else {
+        hadErrors = true;
         const entry = batch.find((b) => b.opId === result.opId);
         if (entry) {
-          await db.outbox.update(result.opId, {
-            attempts: entry.attempts + 1,
+          const nextAttempts = entry.attempts + 1;
+          if (nextAttempts >= MAX_OUTBOX_ATTEMPTS) {
+            newlyQuarantined += 1;
+          }
+          await database.outbox.update(result.opId, {
+            attempts: nextAttempts,
             lastError: result.error ?? 'Unknown sync error',
           });
         }
@@ -89,74 +120,95 @@ async function pushOutbox(): Promise<number> {
     }
 
     if (removableIds.length > 0) {
-      await db.outbox.bulkDelete(removableIds);
+      await database.outbox.bulkDelete(removableIds);
     }
 
+    // Stop looping if nothing was removed (all failed and still below max attempts, or quarantined)
     if (batch.length < PUSH_BATCH_SIZE || removableIds.length === 0) {
       break;
     }
   }
 
-  return syncedCount;
+  return { syncedCount, hadErrors, newlyQuarantined };
 }
 
-async function pullChanges(): Promise<void> {
-  const meta = (await db.syncMeta.get(SYNC_META_KEY)) ?? {
+export async function pullChanges(database: FinManagerDB = db): Promise<void> {
+  const meta = (await database.syncMeta.get(SYNC_META_KEY)) ?? {
     key: SYNC_META_KEY,
     cursor: 0,
     lastSyncAt: null,
   };
 
-  const localCategoryCount = await db.categories.count();
+  const localCategoryCount = await database.categories.count();
   let cursor = localCategoryCount === 0 ? 0 : meta.cursor;
   let hasMore = true;
 
   while (hasMore) {
     const res = await apiFetch<SyncPullResponse>(`/api/sync/pull?cursor=${cursor}&limit=200`);
 
-    await db.transaction('rw', [db.categories, db.transactions, db.syncMeta], async () => {
-      for (const incoming of res.changes.categories) {
-        const local = await db.categories.get(incoming.id);
-        if (
-          !local ||
-          new Date(incoming.updatedAt).getTime() >= new Date(local.updatedAt).getTime()
-        ) {
-          await db.categories.put(incoming);
-        }
-      }
+    await database.transaction(
+      'rw',
+      [database.categories, database.transactions, database.budgets, database.outbox, database.syncMeta],
+      async () => {
+        const pendingOps = await database.outbox.toArray();
+        const pendingEntityIds = new Set(pendingOps.map((o) => o.entityId));
 
-      for (const incoming of res.changes.transactions) {
-        const local = await db.transactions.get(incoming.id);
-        if (
-          !local ||
-          new Date(incoming.updatedAt).getTime() >= new Date(local.updatedAt).getTime()
-        ) {
-          await db.transactions.put({ ...incoming, syncState: 'synced' });
+        for (const incoming of res.changes.categories) {
+          if (pendingEntityIds.has(incoming.id)) continue;
+          const local = await database.categories.get(incoming.id);
+          if (
+            !local ||
+            new Date(incoming.updatedAt).getTime() >= new Date(local.updatedAt).getTime()
+          ) {
+            await database.categories.put(incoming);
+          }
         }
-      }
 
-      cursor = res.cursor;
-      const now = new Date().toISOString();
-      await db.syncMeta.put({
-        key: SYNC_META_KEY,
-        cursor,
-        lastSyncAt: now,
-      });
-    });
+        for (const incoming of res.changes.transactions) {
+          if (pendingEntityIds.has(incoming.id)) continue;
+          const local = await database.transactions.get(incoming.id);
+          if (
+            !local ||
+            new Date(incoming.updatedAt).getTime() >= new Date(local.updatedAt).getTime()
+          ) {
+            await database.transactions.put({ ...incoming, syncState: 'synced' });
+          }
+        }
+
+        for (const incoming of res.changes.budgets ?? []) {
+          if (pendingEntityIds.has(incoming.id)) continue;
+          const local = await database.budgets.get(incoming.id);
+          if (
+            !local ||
+            new Date(incoming.updatedAt).getTime() >= new Date(local.updatedAt).getTime()
+          ) {
+            await database.budgets.put(incoming);
+          }
+        }
+
+        cursor = res.cursor;
+        const now = new Date().toISOString();
+        await database.syncMeta.put({
+          key: SYNC_META_KEY,
+          cursor,
+          lastSyncAt: now,
+        });
+      },
+    );
 
     hasMore = res.hasMore;
   }
 
-  const updatedMeta = await db.syncMeta.get(SYNC_META_KEY);
+  const updatedMeta = await database.syncMeta.get(SYNC_META_KEY);
   setSyncState({ lastSyncAt: updatedMeta?.lastSyncAt ?? null });
 }
 
-export async function runSync(): Promise<void> {
+export async function runSync(database: FinManagerDB = db): Promise<void> {
   if (!activeUserId) return;
 
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
-    const pendingCount = await refreshPendingCount();
-    setSyncState({ status: 'offline', pendingCount });
+    await refreshPendingCounts(database);
+    setSyncState({ status: 'offline' });
     return;
   }
 
@@ -169,38 +221,49 @@ export async function runSync(): Promise<void> {
   setSyncState({ status: 'syncing' });
 
   try {
-    const pushedCount = await pushOutbox();
-    await pullChanges();
+    const { syncedCount, hadErrors, newlyQuarantined } = await pushOutbox(database);
+    await pullChanges(database);
 
-    backoffAttempts = 0;
-    const pendingCount = await refreshPendingCount();
-    setSyncState({ status: 'synced', pendingCount });
+    const { pendingCount, failedCount } = await refreshPendingCounts(database);
 
-    if (pushedCount > 0) {
-      toast.success(
-        pushedCount === 1 ? '1 entry synced' : `${pushedCount} entries synced`,
+    if (newlyQuarantined > 0) {
+      toast.error(
+        `${newlyQuarantined} change${newlyQuarantined === 1 ? '' : 's'} failed to sync after ${MAX_OUTBOX_ATTEMPTS} attempts`,
       );
     }
+
+    if (syncedCount > 0) {
+      toast.success(
+        syncedCount === 1 ? '1 entry synced' : `${syncedCount} entries synced`,
+      );
+    }
+
+    if (hadErrors || pendingCount > 0) {
+      setSyncState({ status: 'offline', pendingCount, failedCount });
+      if (typeof navigator === 'undefined' || navigator.onLine) {
+        scheduleBackoff();
+      }
+    } else {
+      backoffAttempts = 0;
+      setSyncState({ status: 'synced', pendingCount: 0, failedCount });
+    }
   } catch {
-    const pendingCount = await refreshPendingCount();
-    setSyncState({
-      status: typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'offline',
-      pendingCount,
-    });
-    if (typeof navigator !== 'undefined' && navigator.onLine) {
+    await refreshPendingCounts(database);
+    setSyncState({ status: 'offline' });
+    if (typeof navigator === 'undefined' || navigator.onLine) {
       scheduleBackoff();
     }
   } finally {
     isSyncing = false;
     if (pendingRerun) {
       pendingRerun = false;
-      void runSync();
+      void runSync(database);
     }
   }
 }
 
 export function kickSyncDebounced(): void {
-  void refreshPendingCount();
+  void refreshPendingCounts();
   if (!activeUserId) return;
   if (writeDebounceTimer !== null) {
     window.clearTimeout(writeDebounceTimer);
@@ -211,7 +274,23 @@ export function kickSyncDebounced(): void {
   }, 400);
 }
 
+export function stopSyncEngine(): void {
+  if (activeCleanup) {
+    activeCleanup();
+    activeCleanup = null;
+  }
+  activeUserId = null;
+  isSyncing = false;
+  pendingRerun = false;
+  backoffAttempts = 0;
+  clearTimers();
+}
+
 export function startSyncEngine(userId: string): () => void {
+  if (activeCleanup) {
+    activeCleanup();
+  }
+
   activeUserId = userId;
   registerOnLocalWrite(kickSyncDebounced);
 
@@ -223,7 +302,7 @@ export function startSyncEngine(userId: string): () => void {
   const handleOffline = () => {
     clearTimers();
     setSyncState({ status: 'offline' });
-    void refreshPendingCount();
+    void refreshPendingCounts();
   };
 
   const handleVisibilityChange = () => {
@@ -237,7 +316,7 @@ export function startSyncEngine(userId: string): () => void {
   document.addEventListener('visibilitychange', handleVisibilityChange);
 
   let lastKnownOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
-  const connectivityCheckTimer = window.setInterval(() => {
+  connectivityCheckTimer = window.setInterval(() => {
     const currentlyOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
     if (currentlyOnline !== lastKnownOnline) {
       lastKnownOnline = currentlyOnline;
@@ -255,19 +334,25 @@ export function startSyncEngine(userId: string): () => void {
     }
   }, PERIODIC_INTERVAL_MS);
 
-  void refreshPendingCount();
+  void refreshPendingCounts();
   void runSync();
 
-  return () => {
+  const cleanup = () => {
     activeUserId = null;
     clearTimers();
     window.removeEventListener('online', handleOnline);
     window.removeEventListener('offline', handleOffline);
     document.removeEventListener('visibilitychange', handleVisibilityChange);
-    window.clearInterval(connectivityCheckTimer);
+    if (connectivityCheckTimer !== null) {
+      window.clearInterval(connectivityCheckTimer);
+      connectivityCheckTimer = null;
+    }
     if (periodicTimer !== null) {
       window.clearInterval(periodicTimer);
       periodicTimer = null;
     }
   };
+
+  activeCleanup = cleanup;
+  return cleanup;
 }

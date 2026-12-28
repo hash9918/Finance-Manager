@@ -1,8 +1,9 @@
 import { z } from 'zod';
+import { BudgetSchema } from './budget.js';
 import { CategorySchema } from './category.js';
 import { TransactionSchema } from './transaction.js';
 
-export const SyncEntitySchema = z.enum(['category', 'transaction']);
+export const SyncEntitySchema = z.enum(['category', 'transaction', 'budget']);
 export type SyncEntity = z.infer<typeof SyncEntitySchema>;
 
 export const SyncOperationSchema = z.enum(['upsert', 'delete']);
@@ -59,6 +60,7 @@ export const SyncPullResponseSchema = z.object({
   changes: z.object({
     categories: z.array(CategorySchema),
     transactions: z.array(TransactionSchema),
+    budgets: z.array(BudgetSchema),
   }),
   hasMore: z.boolean(),
 });

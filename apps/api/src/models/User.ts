@@ -10,6 +10,7 @@ export interface UserDocument extends Document<string> {
   avatarUrl: string | null;
   googleId: string | null;
   defaultCurrency: CurrencyCode;
+  categoriesSeeded: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -48,6 +49,10 @@ const userSchema = new Schema<UserDocument>(
       enum: ['INR', 'USD', 'EUR', 'GBP'],
       default: 'INR',
       required: true,
+    },
+    categoriesSeeded: {
+      type: Boolean,
+      default: false,
     },
   },
   {

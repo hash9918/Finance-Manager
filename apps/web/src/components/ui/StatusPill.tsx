@@ -42,7 +42,7 @@ export function StatusPill({ status, compact = false }: StatusPillProps) {
   const effectiveStatus: SyncStatus = status ?? syncState.status;
   const meta = STATUS_META[effectiveStatus];
   const Icon = meta.Icon;
-  const pending = syncState.pendingCount;
+  const pending = syncState.pendingCount + syncState.failedCount;
 
   return (
     <button
@@ -50,9 +50,11 @@ export function StatusPill({ status, compact = false }: StatusPillProps) {
       onClick={() => void runSync()}
       aria-label={`Sync status: ${meta.label}${pending > 0 ? `, ${pending} pending` : ''}`}
       title={
-        pending > 0
-          ? `${pending} pending change${pending === 1 ? '' : 's'} — click to sync`
-          : `Status: ${meta.label} — click to sync`
+        syncState.failedCount > 0
+          ? `${syncState.failedCount} failed change${syncState.failedCount === 1 ? '' : 's'} — click to retry`
+          : pending > 0
+            ? `${pending} pending change${pending === 1 ? '' : 's'} — click to sync`
+            : `Status: ${meta.label} — click to sync`
       }
       className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${meta.pillClass}`}
     >

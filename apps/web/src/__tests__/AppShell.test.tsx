@@ -29,7 +29,7 @@ function renderApp(initialPath = '/', authenticated = true) {
         return new Response(
           JSON.stringify({
             cursor: 0,
-            changes: { categories: [], transactions: [] },
+            changes: { categories: [], transactions: [], budgets: [] },
             hasMore: false,
           }),
           {
@@ -136,6 +136,45 @@ describe('AppShell & Auth Guard', () => {
 
     await user.keyboard('{Control>}k{/Control}');
     expect(screen.getByRole('dialog')).toBeInTheDocument();
-    expect(screen.getByText('Quick Search')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(/search description or tags/i)).toBeInTheDocument();
+  });
+
+  it('opens in a signed-in state when offline if a previous session exists in localStorage', async () => {
+    const originalOnLine = navigator.onLine;
+    Object.defineProperty(navigator, 'onLine', {
+      configurable: true,
+      value: false,
+    });
+
+    try {
+      window.localStorage.clear();
+      window.localStorage.setItem('finmanager-last-user', JSON.stringify(TEST_USER));
+      vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'));
+
+      const queryClient = new QueryClient({
+        defaultOptions: { queries: { retry: false } },
+      });
+
+      render(
+        <QueryClientProvider client={queryClient}>
+          <ThemeProvider>
+            <PrivacyProvider>
+              <AuthProvider>
+                <MemoryRouter initialEntries={['/']}>
+                  <AppRoutes />
+                </MemoryRouter>
+              </AuthProvider>
+            </PrivacyProvider>
+          </ThemeProvider>
+        </QueryClientProvider>,
+      );
+
+      expect(await screen.findByRole('heading', { name: 'Overview' })).toBeInTheDocument();
+    } finally {
+      Object.defineProperty(navigator, 'onLine', {
+        configurable: true,
+        value: originalOnLine,
+      });
+    }
   });
 });

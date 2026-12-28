@@ -1,5 +1,6 @@
 import Dexie, { type Table } from 'dexie';
 import type {
+  Budget,
   Category,
   SyncEntity,
   SyncOperation,
@@ -24,16 +25,6 @@ export interface SyncMetaRecord {
   lastSyncAt: string | null;
 }
 
-export interface BudgetRecord {
-  id: string;
-  userId: string;
-  categoryId: string;
-  month: string;
-  limitMinor: number;
-  deletedAt: string | null;
-  updatedAt: string;
-}
-
 export interface RecurringRuleRecord {
   id: string;
   userId: string;
@@ -49,7 +40,7 @@ export interface LocalTransaction extends Transaction {
 export class FinManagerDB extends Dexie {
   categories!: Table<Category, string>;
   transactions!: Table<LocalTransaction, string>;
-  budgets!: Table<BudgetRecord, string>;
+  budgets!: Table<Budget, string>;
   recurringRules!: Table<RecurringRuleRecord, string>;
   outbox!: Table<OutboxEntry, string>;
   syncMeta!: Table<SyncMetaRecord, string>;
@@ -91,6 +82,18 @@ export class FinManagerDB extends Dexie {
             }
           });
       });
+
+    // Schema v3: Align budgets table indexes with full Budget model (overall & recurring-monthly)
+    this.version(3).stores({
+      categories: 'id, userId, type, deletedAt, updatedAt, [userId+deletedAt], [userId+updatedAt]',
+      transactions:
+        'id, userId, categoryId, type, paymentMode, occurredAt, deletedAt, updatedAt, [userId+occurredAt], [userId+deletedAt], [userId+updatedAt]',
+      budgets:
+        'id, userId, categoryId, month, isRecurringMonthly, deletedAt, updatedAt, [userId+deletedAt], [userId+updatedAt]',
+      recurringRules: 'id, userId, nextRunAt, deletedAt, updatedAt',
+      outbox: 'opId, entity, entityId, operation, createdAt, attempts',
+      syncMeta: 'key',
+    });
   }
 }
 

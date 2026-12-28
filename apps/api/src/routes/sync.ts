@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import {
+  CreateBudgetSchema,
   CreateCategorySchema,
   CreateTransactionSchema,
   SyncPullQuerySchema,
@@ -9,6 +10,7 @@ import {
 import { requireCsrfHeader } from '../middleware/csrf.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { createRequireAuth } from '../middleware/requireAuth.js';
+import { BudgetModel, toBudgetDTO } from '../models/Budget.js';
 import { CategoryModel, toCategoryDTO } from '../models/Category.js';
 import { getCurrentServerSeq, nextServerSeq } from '../models/SyncCounter.js';
 import { SyncOpLogModel } from '../models/SyncOpLog.js';
@@ -94,12 +96,21 @@ export function createSyncRouter(jwtAccessSecret: string): Router {
 
             if (op.operation === 'delete') {
               if (!existing) {
+                const seq = await getCurrentServerSeq(userId);
+                await SyncOpLogModel.create({
+                  userId,
+                  opId: op.opId,
+                  entity: op.entity,
+                  entityId: op.entityId,
+                  status: 'applied',
+                  serverSeq: seq,
+                });
                 results.push({
                   opId: op.opId,
                   entity: op.entity,
                   entityId: op.entityId,
                   status: 'applied',
-                  serverSeq: await getCurrentServerSeq(userId),
+                  serverSeq: seq,
                 });
                 continue;
               }
@@ -183,6 +194,153 @@ export function createSyncRouter(jwtAccessSecret: string): Router {
               status: 'applied',
               serverSeq: seq,
             });
+          } else if (op.entity === 'budget') {
+            const existing = await BudgetModel.findById(op.entityId);
+            if (existing && existing.userId !== userId) {
+              results.push({
+                opId: op.opId,
+                entity: op.entity,
+                entityId: op.entityId,
+                status: 'error',
+                error: 'Budget not found',
+              });
+              continue;
+            }
+
+            if (existing && existing.updatedAt.getTime() > clientUpdatedAt.getTime()) {
+              await SyncOpLogModel.create({
+                userId,
+                opId: op.opId,
+                entity: op.entity,
+                entityId: op.entityId,
+                status: 'conflict_ignored',
+                serverSeq: existing.serverSeq,
+              });
+              results.push({
+                opId: op.opId,
+                entity: op.entity,
+                entityId: op.entityId,
+                status: 'conflict_ignored',
+                serverSeq: existing.serverSeq,
+              });
+              continue;
+            }
+
+            if (op.operation === 'delete') {
+              if (!existing) {
+                const seq = await getCurrentServerSeq(userId);
+                await SyncOpLogModel.create({
+                  userId,
+                  opId: op.opId,
+                  entity: op.entity,
+                  entityId: op.entityId,
+                  status: 'applied',
+                  serverSeq: seq,
+                });
+                results.push({
+                  opId: op.opId,
+                  entity: op.entity,
+                  entityId: op.entityId,
+                  status: 'applied',
+                  serverSeq: seq,
+                });
+                continue;
+              }
+              const seq = await nextServerSeq(userId);
+              existing.deletedAt = clientUpdatedAt;
+              existing.serverSeq = seq;
+              existing.updatedAt = clientUpdatedAt;
+              await existing.save({ timestamps: false });
+
+              await SyncOpLogModel.create({
+                userId,
+                opId: op.opId,
+                entity: op.entity,
+                entityId: op.entityId,
+                status: 'applied',
+                serverSeq: seq,
+              });
+              results.push({
+                opId: op.opId,
+                entity: op.entity,
+                entityId: op.entityId,
+                status: 'applied',
+                serverSeq: seq,
+              });
+              continue;
+            }
+
+            const parsed = CreateBudgetSchema.safeParse({
+              ...op.payload,
+              id: op.entityId,
+            });
+            if (!parsed.success) {
+              results.push({
+                opId: op.opId,
+                entity: op.entity,
+                entityId: op.entityId,
+                status: 'error',
+                error: 'Invalid budget payload',
+              });
+              continue;
+            }
+
+            if (parsed.data.categoryId !== null) {
+              const cat = await CategoryModel.findOne({ _id: parsed.data.categoryId, userId });
+              if (!cat) {
+                results.push({
+                  opId: op.opId,
+                  entity: op.entity,
+                  entityId: op.entityId,
+                  status: 'error',
+                  error: 'Category not found',
+                });
+                continue;
+              }
+            }
+
+            const seq = await nextServerSeq(userId);
+            if (existing) {
+              existing.categoryId = parsed.data.categoryId;
+              existing.month = parsed.data.month;
+              existing.isRecurringMonthly = parsed.data.isRecurringMonthly;
+              existing.limitMinor = parsed.data.limitMinor;
+              existing.currency = parsed.data.currency;
+              existing.deletedAt = null;
+              existing.serverSeq = seq;
+              existing.updatedAt = clientUpdatedAt;
+              await existing.save({ timestamps: false });
+            } else {
+              await new BudgetModel({
+                _id: op.entityId,
+                userId,
+                categoryId: parsed.data.categoryId,
+                month: parsed.data.month,
+                isRecurringMonthly: parsed.data.isRecurringMonthly,
+                limitMinor: parsed.data.limitMinor,
+                currency: parsed.data.currency,
+                serverSeq: seq,
+                deletedAt: null,
+                createdAt: new Date(op.createdAt),
+                updatedAt: clientUpdatedAt,
+              }).save({ timestamps: false });
+            }
+
+            await SyncOpLogModel.create({
+              userId,
+              opId: op.opId,
+              entity: op.entity,
+              entityId: op.entityId,
+              status: 'applied',
+              serverSeq: seq,
+            });
+            results.push({
+              opId: op.opId,
+              entity: op.entity,
+              entityId: op.entityId,
+              status: 'applied',
+              serverSeq: seq,
+            });
           } else {
             // Transaction op
             const existing = await TransactionModel.findById(op.entityId);
@@ -218,12 +376,21 @@ export function createSyncRouter(jwtAccessSecret: string): Router {
 
             if (op.operation === 'delete') {
               if (!existing) {
+                const seq = await getCurrentServerSeq(userId);
+                await SyncOpLogModel.create({
+                  userId,
+                  opId: op.opId,
+                  entity: op.entity,
+                  entityId: op.entityId,
+                  status: 'applied',
+                  serverSeq: seq,
+                });
                 results.push({
                   opId: op.opId,
                   entity: op.entity,
                   entityId: op.entityId,
                   status: 'applied',
-                  serverSeq: await getCurrentServerSeq(userId),
+                  serverSeq: seq,
                 });
                 continue;
               }
@@ -369,30 +536,53 @@ export function createSyncRouter(jwtAccessSecret: string): Router {
         await backfillMissingServerSeq(userId);
       }
 
-      const [categories, transactions] = await Promise.all([
+      const [categories, transactions, budgets] = await Promise.all([
         CategoryModel.find({ userId, serverSeq: { $gt: cursor } })
           .sort({ serverSeq: 1 })
           .limit(limit),
         TransactionModel.find({ userId, serverSeq: { $gt: cursor } })
           .sort({ serverSeq: 1 })
           .limit(limit),
+        BudgetModel.find({ userId, serverSeq: { $gt: cursor } })
+          .sort({ serverSeq: 1 })
+          .limit(limit),
       ]);
 
+      // Cap nextCursor at the minimum lastSeq of any truncated collection so higher-seq
+      // items from smaller collections never jump the cursor past unpulled items.
+      const catLast = categories.length === limit ? (categories[categories.length - 1]?.serverSeq ?? Infinity) : Infinity;
+      const txLast = transactions.length === limit ? (transactions[transactions.length - 1]?.serverSeq ?? Infinity) : Infinity;
+      const budgetLast = budgets.length === limit ? (budgets[budgets.length - 1]?.serverSeq ?? Infinity) : Infinity;
+      const safeCap = Math.min(catLast, txLast, budgetLast);
+      const hasMore = Number.isFinite(safeCap);
+
+      const boundedCategories = hasMore
+        ? categories.filter((c) => c.serverSeq <= safeCap)
+        : categories;
+      const boundedTransactions = hasMore
+        ? transactions.filter((t) => t.serverSeq <= safeCap)
+        : transactions;
+      const boundedBudgets = hasMore
+        ? budgets.filter((b) => b.serverSeq <= safeCap)
+        : budgets;
+
       let nextCursor = cursor;
-      for (const c of categories) {
+      for (const c of boundedCategories) {
         if (c.serverSeq > nextCursor) nextCursor = c.serverSeq;
       }
-      for (const t of transactions) {
+      for (const t of boundedTransactions) {
         if (t.serverSeq > nextCursor) nextCursor = t.serverSeq;
       }
-
-      const hasMore = categories.length === limit || transactions.length === limit;
+      for (const b of boundedBudgets) {
+        if (b.serverSeq > nextCursor) nextCursor = b.serverSeq;
+      }
 
       res.status(200).json({
         cursor: nextCursor,
         changes: {
-          categories: categories.map(toCategoryDTO),
-          transactions: transactions.map(toTransactionDTO),
+          categories: boundedCategories.map(toCategoryDTO),
+          transactions: boundedTransactions.map(toTransactionDTO),
+          budgets: boundedBudgets.map(toBudgetDTO),
         },
         hasMore,
       });

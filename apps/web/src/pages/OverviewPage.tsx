@@ -1,12 +1,14 @@
 import { useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { Eye, EyeOff, FolderKanban, Trash2 } from 'lucide-react';
+import { FolderKanban, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
+import { HeroBento } from '../components/overview/HeroBento';
 import { CategoryIcon } from '../components/ui/CategoryIcon';
 import { MoneyText } from '../components/ui/MoneyText';
 import { Skeleton } from '../components/ui/Skeleton';
-import { usePrivacy } from '../contexts/usePrivacy';
+import { useAuth } from '../contexts/useAuth';
+import { useBudgets } from '../hooks/useBudgets';
 import { useCategories } from '../hooks/useCategories';
 import { useDeleteTransaction, useTransactions } from '../hooks/useTransactions';
 
@@ -21,9 +23,11 @@ function formatRelativeDate(iso: string): string {
 }
 
 export function OverviewPage() {
-  const { privacyBlur, togglePrivacyBlur } = usePrivacy();
+  const { user } = useAuth();
+  const currency = user?.defaultCurrency ?? 'INR';
   const { data: categories = [] } = useCategories();
-  const { data: txPage, isLoading } = useTransactions({ page: 1, limit: 20 });
+  const { data: budgets = [] } = useBudgets();
+  const { data: txPage, isLoading } = useTransactions({ page: 1, limit: 200 });
   const deleteTx = useDeleteTransaction();
 
   const categoryMap = useMemo(() => {
@@ -32,7 +36,8 @@ export function OverviewPage() {
     return map;
   }, [categories]);
 
-  const items = txPage?.items ?? [];
+  const allItems = txPage?.items ?? [];
+  const recentItems = allItems.slice(0, 20);
 
   const handleDelete = async (id: string) => {
     try {
@@ -51,37 +56,30 @@ export function OverviewPage() {
             Overview
           </h1>
           <p className="mt-1 text-sm text-muted">
-            Recent activity. Press <kbd className="rounded border border-subtle px-1 font-mono text-[11px]">N</kbd> or tap <span className="font-semibold">+</span> to add a transaction.
+            Press{' '}
+            <kbd className="rounded border border-subtle px-1 font-mono text-[11px]">N</kbd> or
+            tap <span className="font-semibold">+</span> to add a transaction.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={togglePrivacyBlur}
-            aria-label={privacyBlur ? 'Show amounts' : 'Hide amounts'}
-            title={privacyBlur ? 'Show amounts' : 'Hide amounts'}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-subtle bg-card px-3 py-1.5 text-xs font-medium text-muted transition-colors hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-          >
-            {privacyBlur ? (
-              <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
-            ) : (
-              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-            )}
-            <span>{privacyBlur ? 'Hidden' : 'Visible'}</span>
-          </button>
-
-          <Link
-            to="/categories"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-subtle bg-card px-3 py-1.5 text-xs font-medium text-muted transition-colors hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-          >
-            <FolderKanban className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Categories</span>
-          </Link>
-        </div>
+        <Link
+          to="/categories"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-subtle bg-card px-3 py-1.5 text-xs font-medium text-muted transition-colors hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+        >
+          <FolderKanban className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Categories</span>
+        </Link>
       </div>
 
-      {/* Recent Transactions List (No hero card yet) */}
+      {/* Hero Bento Grid */}
+      <HeroBento
+        currency={currency}
+        transactions={allItems}
+        categories={categories}
+        budgets={budgets}
+      />
+
+      {/* Recent Transactions List */}
       <div className="rounded-2xl border border-subtle bg-card shadow-sm dark:shadow-card-dark">
         <div className="flex items-center justify-between border-b border-subtle px-5 py-3.5">
           <h2 className="text-sm font-semibold text-foreground">Recent Transactions</h2>
@@ -107,7 +105,7 @@ export function OverviewPage() {
               </div>
             ))}
           </div>
-        ) : items.length === 0 ? (
+        ) : recentItems.length === 0 ? (
           <div className="px-6 py-12 text-center">
             <p className="text-sm font-medium text-foreground">No transactions yet</p>
             <p className="mt-1 text-xs text-muted">
@@ -118,7 +116,7 @@ export function OverviewPage() {
           </div>
         ) : (
           <ul className="divide-y divide-subtle/60">
-            {items.map((tx, idx) => {
+            {recentItems.map((tx, idx) => {
               const cat = categoryMap.get(tx.categoryId);
               return (
                 <motion.li

@@ -3,32 +3,44 @@ import { DEFAULT_CATEGORIES } from '@finmanager/shared';
 import { CategoryModel } from '../models/Category.js';
 import { nextServerSeq } from '../models/SyncCounter.js';
 import { TransactionModel } from '../models/Transaction.js';
+import { UserModel } from '../models/User.js';
 
 /**
- * Seed default categories for a user if they currently have none (idempotent).
+ * Seed default categories for a user atomically (safe under concurrent requests).
  * Assigns monotonic serverSeq values so first-login sync/pull delivers them.
  */
 export async function seedDefaultCategoriesForUser(userId: string): Promise<void> {
-  const existingCount = await CategoryModel.countDocuments({ userId });
-  if (existingCount > 0) return;
+  const claimed = await UserModel.findOneAndUpdate(
+    { _id: userId, categoriesSeeded: { $ne: true } },
+    { $set: { categoriesSeeded: true } },
+  );
+  if (!claimed) return;
 
-  const docs = [];
-  for (const seed of DEFAULT_CATEGORIES) {
-    const serverSeq = await nextServerSeq(userId);
-    docs.push({
-      _id: ulid(),
-      userId,
-      name: seed.name,
-      icon: seed.icon,
-      color: seed.color,
-      type: seed.type,
-      isDefault: true,
-      serverSeq,
-      deletedAt: null,
-    });
+  try {
+    const existingCount = await CategoryModel.countDocuments({ userId });
+    if (existingCount > 0) return;
+
+    const docs = [];
+    for (const seed of DEFAULT_CATEGORIES) {
+      const serverSeq = await nextServerSeq(userId);
+      docs.push({
+        _id: ulid(),
+        userId,
+        name: seed.name,
+        icon: seed.icon,
+        color: seed.color,
+        type: seed.type,
+        isDefault: true,
+        serverSeq,
+        deletedAt: null,
+      });
+    }
+
+    await CategoryModel.insertMany(docs);
+  } catch (err) {
+    await UserModel.updateOne({ _id: userId }, { $set: { categoriesSeeded: false } });
+    throw err;
   }
-
-  await CategoryModel.insertMany(docs);
 }
 
 /**
