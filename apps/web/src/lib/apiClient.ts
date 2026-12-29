@@ -20,29 +20,139 @@ const SKIP_REFRESH_PATHS = new Set([
   '/api/auth/logout',
 ]);
 
+const REFRESH_LOCK_NAME = 'finmanager-auth-refresh';
+const REFRESH_CHANNEL_NAME = 'finmanager-auth-refresh';
+const REFRESH_TIMEOUT_MS = 15_000;
+
+type RefreshOutcome = 'ok' | 'auth_failed' | 'transient_failed';
+
+interface RefreshBroadcastMessage {
+  type: 'refresh-complete';
+  ok: boolean;
+  outcome: RefreshOutcome;
+  completedAt: number;
+}
+
 let inflightRefresh: Promise<boolean> | null = null;
+let lastCrossTabRefresh: { outcome: 'ok' | 'auth_failed'; completedAt: number } | null = null;
+let refreshChannel: BroadcastChannel | null = null;
+
+function getRefreshChannel(): BroadcastChannel | null {
+  if (typeof BroadcastChannel === 'undefined') {
+    return null;
+  }
+  if (!refreshChannel) {
+    refreshChannel = new BroadcastChannel(REFRESH_CHANNEL_NAME);
+    refreshChannel.onmessage = (event: MessageEvent<unknown>) => {
+      const data = event.data as Partial<RefreshBroadcastMessage> | null;
+      if (
+        !data ||
+        data.type !== 'refresh-complete' ||
+        typeof data.completedAt !== 'number'
+      ) {
+        return;
+      }
+
+      if (data.outcome === 'ok' || (data.outcome === undefined && data.ok === true)) {
+        lastCrossTabRefresh = { outcome: 'ok', completedAt: data.completedAt };
+      } else if (data.outcome === 'auth_failed') {
+        lastCrossTabRefresh = { outcome: 'auth_failed', completedAt: data.completedAt };
+      } else {
+        // Transient failures or legacy ok:false messages clear cached state so retries are not poisoned.
+        lastCrossTabRefresh = null;
+      }
+    };
+  }
+  return refreshChannel;
+}
+
+function broadcastRefreshResult(outcome: RefreshOutcome): void {
+  const channel = getRefreshChannel();
+  if (!channel) return;
+  try {
+    const message: RefreshBroadcastMessage = {
+      type: 'refresh-complete',
+      ok: outcome === 'ok',
+      outcome,
+      completedAt: Date.now(),
+    };
+    channel.postMessage(message);
+  } catch {
+    // Ignore BroadcastChannel errors (e.g. closed channel during tab teardown)
+  }
+}
+
+async function executeRefreshRequest(): Promise<RefreshOutcome> {
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timeoutId = controller
+    ? setTimeout(() => {
+        controller.abort();
+      }, REFRESH_TIMEOUT_MS)
+    : null;
+
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/auth/refresh`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'X-Requested-With': 'FinManager',
+      },
+      ...(controller ? { signal: controller.signal } : {}),
+    });
+    if (res.ok) return 'ok';
+    if (res.status === 401 || res.status === 403) return 'auth_failed';
+    return 'transient_failed';
+  } catch {
+    return 'transient_failed';
+  } finally {
+    if (timeoutId !== null) {
+      clearTimeout(timeoutId);
+    }
+  }
+}
+
+async function runCoordinatedRefresh(): Promise<boolean> {
+  const waitStartedAt = Date.now();
+  // Ensure listener is active before waiting on the lock so we observe peer broadcasts.
+  getRefreshChannel();
+
+  const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+  if (locks && typeof locks.request === 'function') {
+    return locks.request(REFRESH_LOCK_NAME, { mode: 'exclusive' }, async () => {
+      if (lastCrossTabRefresh && lastCrossTabRefresh.completedAt >= waitStartedAt) {
+        const { outcome } = lastCrossTabRefresh;
+        lastCrossTabRefresh = null;
+        return outcome === 'ok';
+      }
+
+      lastCrossTabRefresh = null;
+      const outcome = await executeRefreshRequest();
+      broadcastRefreshResult(outcome);
+      return outcome === 'ok';
+    });
+  }
+
+  const outcome = await executeRefreshRequest();
+  broadcastRefreshResult(outcome);
+  return outcome === 'ok';
+}
+
+function isReplayableBody(body: RequestInit['body']): boolean {
+  if (body == null) return true;
+  if (typeof ReadableStream !== 'undefined' && body instanceof ReadableStream) {
+    return false;
+  }
+  return true;
+}
 
 async function attemptSilentRefresh(): Promise<boolean> {
   if (inflightRefresh) {
     return inflightRefresh;
   }
 
-  inflightRefresh = (async () => {
-    try {
-      const res = await fetch(`${API_BASE_URL}/api/auth/refresh`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: {
-          'X-Requested-With': 'FinManager',
-        },
-      });
-      return res.ok;
-    } catch {
-      return false;
-    } finally {
-      inflightRefresh = null;
-    }
-  })();
+  inflightRefresh = runCoordinatedRefresh().finally(() => {
+    inflightRefresh = null;
+  });
 
   return inflightRefresh;
 }
@@ -67,8 +177,13 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
     });
 
   let response = await doFetch();
+  const pathname = path.split('?')[0] ?? path;
 
-  if (response.status === 401 && !SKIP_REFRESH_PATHS.has(path)) {
+  if (
+    response.status === 401 &&
+    !SKIP_REFRESH_PATHS.has(pathname) &&
+    isReplayableBody(init.body)
+  ) {
     const refreshed = await attemptSilentRefresh();
     if (refreshed) {
       response = await doFetch();
