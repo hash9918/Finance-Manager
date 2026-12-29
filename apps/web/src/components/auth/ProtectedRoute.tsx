@@ -4,12 +4,14 @@ import { useAuth } from '../../contexts/useAuth';
 import { Skeleton, SkeletonCard } from '../ui/Skeleton';
 
 export function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  const { user, isLoading } = useAuth();
+  const { user, status, retryExhausted, retryAuth } = useAuth();
   const location = useLocation();
   const [showColdStartHint, setShowColdStartHint] = useState(false);
 
+  const isChecking = status === 'initializing' || status === 'refreshing';
+
   useEffect(() => {
-    if (!isLoading) {
+    if (!isChecking) {
       setShowColdStartHint(false);
       return;
     }
@@ -17,9 +19,9 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
       setShowColdStartHint(true);
     }, 1500);
     return () => window.clearTimeout(timer);
-  }, [isLoading]);
+  }, [isChecking]);
 
-  if (isLoading) {
+  if (isChecking) {
     return (
       <div
         role="status"
@@ -61,14 +63,8 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
           {showColdStartHint && (
             <div className="space-y-2 text-center">
               <p className="text-xs text-muted">
-                Waking up the server &amp; loading your data… this can take a few seconds after idle.
+                Waking up the server. Your session is being checked.
               </p>
-              <Link
-                to="/login"
-                className="inline-block text-xs font-medium text-indigo-400 hover:underline"
-              >
-                Go to Login page
-              </Link>
             </div>
           )}
         </div>
@@ -76,7 +72,70 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
     );
   }
 
-  if (!user) {
+  if (status === 'temporarily_unavailable') {
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        className="flex min-h-dvh flex-col items-center justify-center bg-canvas px-4 text-center text-foreground"
+      >
+        <div className="w-full max-w-md space-y-4 rounded-2xl border border-subtle bg-card p-6 shadow-xl dark:shadow-card-dark">
+          <h1 className="text-base font-semibold tracking-tight">
+            {retryExhausted
+              ? 'Server is still waking up'
+              : 'Waking up the server. Your session is being checked.'}
+          </h1>
+          <p className="text-xs text-muted">
+            {retryExhausted
+              ? 'The server did not respond in time. Your local data is safe — please retry.'
+              : 'The backend is starting up after idle. Retrying automatically…'}
+          </p>
+          <div className="flex items-center justify-center gap-3 pt-1">
+            <button
+              type="button"
+              onClick={retryAuth}
+              className="rounded-xl bg-gradient-to-r from-indigo-500 to-violet-600 px-4 py-2 text-xs font-medium text-white shadow-glow-brand transition-opacity hover:opacity-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+            >
+              Retry
+            </button>
+            <Link
+              to="/login"
+              className="rounded-xl border border-subtle bg-surface/60 px-4 py-2 text-xs font-medium text-foreground transition-colors hover:bg-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            >
+              Go to Login
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (status === 'offline' && !user) {
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        className="flex min-h-dvh flex-col items-center justify-center bg-canvas px-4 text-center text-foreground"
+      >
+        <div className="w-full max-w-md space-y-4 rounded-2xl border border-subtle bg-card p-6 shadow-xl dark:shadow-card-dark">
+          <h1 className="text-base font-semibold tracking-tight">You are offline</h1>
+          <p className="text-xs text-muted">
+            Connect to the internet to verify your session or sign in.
+          </p>
+          <div className="flex items-center justify-center gap-3 pt-1">
+            <Link
+              to="/login"
+              className="rounded-xl bg-gradient-to-r from-indigo-500 to-violet-600 px-4 py-2 text-xs font-medium text-white shadow-glow-brand transition-opacity hover:opacity-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+            >
+              Go to Login
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (status === 'unauthenticated' || !user) {
     return <Navigate to="/login" state={{ from: location.pathname }} replace />;
   }
 

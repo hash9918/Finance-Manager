@@ -33,9 +33,27 @@ interface RefreshBroadcastMessage {
   completedAt: number;
 }
 
-let inflightRefresh: Promise<boolean> | null = null;
+let inflightRefresh: Promise<RefreshOutcome> | null = null;
 let lastCrossTabRefresh: { outcome: 'ok' | 'auth_failed'; completedAt: number } | null = null;
 let refreshChannel: BroadcastChannel | null = null;
+const refreshListeners = new Set<(refreshing: boolean) => void>();
+
+export function subscribeRefreshState(listener: (refreshing: boolean) => void): () => void {
+  refreshListeners.add(listener);
+  return () => {
+    refreshListeners.delete(listener);
+  };
+}
+
+function notifyRefreshListeners(refreshing: boolean): void {
+  for (const listener of refreshListeners) {
+    try {
+      listener(refreshing);
+    } catch {
+      // Ignore listener errors
+    }
+  }
+}
 
 function getRefreshChannel(): BroadcastChannel | null {
   if (typeof BroadcastChannel === 'undefined') {
@@ -100,7 +118,7 @@ async function executeRefreshRequest(): Promise<RefreshOutcome> {
       ...(controller ? { signal: controller.signal } : {}),
     });
     if (res.ok) return 'ok';
-    if (res.status === 401 || res.status === 403) return 'auth_failed';
+    if (res.status === 401) return 'auth_failed';
     return 'transient_failed';
   } catch {
     return 'transient_failed';
@@ -111,7 +129,7 @@ async function executeRefreshRequest(): Promise<RefreshOutcome> {
   }
 }
 
-async function runCoordinatedRefresh(): Promise<boolean> {
+async function runCoordinatedRefresh(): Promise<RefreshOutcome> {
   const waitStartedAt = Date.now();
   // Ensure listener is active before waiting on the lock so we observe peer broadcasts.
   getRefreshChannel();
@@ -122,19 +140,19 @@ async function runCoordinatedRefresh(): Promise<boolean> {
       if (lastCrossTabRefresh && lastCrossTabRefresh.completedAt >= waitStartedAt) {
         const { outcome } = lastCrossTabRefresh;
         lastCrossTabRefresh = null;
-        return outcome === 'ok';
+        return outcome;
       }
 
       lastCrossTabRefresh = null;
       const outcome = await executeRefreshRequest();
       broadcastRefreshResult(outcome);
-      return outcome === 'ok';
+      return outcome;
     });
   }
 
   const outcome = await executeRefreshRequest();
   broadcastRefreshResult(outcome);
-  return outcome === 'ok';
+  return outcome;
 }
 
 function isReplayableBody(body: RequestInit['body']): boolean {
@@ -145,36 +163,78 @@ function isReplayableBody(body: RequestInit['body']): boolean {
   return true;
 }
 
-async function attemptSilentRefresh(): Promise<boolean> {
+async function attemptSilentRefresh(): Promise<RefreshOutcome> {
   if (inflightRefresh) {
     return inflightRefresh;
   }
 
+  notifyRefreshListeners(true);
   inflightRefresh = runCoordinatedRefresh().finally(() => {
     inflightRefresh = null;
+    notifyRefreshListeners(false);
   });
 
   return inflightRefresh;
 }
 
-export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const method = (init.method ?? 'GET').toUpperCase();
-  const headers = new Headers(init.headers);
+export interface ApiFetchOptions extends RequestInit {
+  timeoutMs?: number;
+}
 
-  if (init.body && !headers.has('Content-Type')) {
+export async function apiFetch<T>(path: string, init: ApiFetchOptions = {}): Promise<T> {
+  const { timeoutMs, ...requestInit } = init;
+  const method = (requestInit.method ?? 'GET').toUpperCase();
+  const headers = new Headers(requestInit.headers);
+
+  if (requestInit.body && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
   if (MUTATING_METHODS.has(method)) {
     headers.set('X-Requested-With', 'FinManager');
   }
 
-  const doFetch = () =>
-    fetch(`${API_BASE_URL}${path}`, {
-      ...init,
-      method,
-      headers,
-      credentials: 'include',
-    });
+  const doFetch = async () => {
+    const controller =
+      timeoutMs !== undefined && typeof AbortController !== 'undefined'
+        ? new AbortController()
+        : null;
+    const timeoutId =
+      controller && timeoutMs !== undefined
+        ? setTimeout(() => {
+            controller.abort();
+          }, timeoutMs)
+        : null;
+
+    if (controller && requestInit.signal) {
+      if (requestInit.signal.aborted) {
+        controller.abort();
+      } else {
+        requestInit.signal.addEventListener('abort', () => controller.abort(), { once: true });
+      }
+    }
+
+    try {
+      return await fetch(`${API_BASE_URL}${path}`, {
+        ...requestInit,
+        method,
+        headers,
+        credentials: 'include',
+        ...(controller ? { signal: controller.signal } : {}),
+      });
+    } catch (err) {
+      if (
+        controller?.signal.aborted &&
+        !requestInit.signal?.aborted
+      ) {
+        throw new ApiError(504, 'REQUEST_TIMEOUT', 'Request timed out');
+      }
+      throw err;
+    } finally {
+      if (timeoutId !== null) {
+        clearTimeout(timeoutId);
+      }
+    }
+  };
 
   let response = await doFetch();
   const pathname = path.split('?')[0] ?? path;
@@ -182,11 +242,17 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   if (
     response.status === 401 &&
     !SKIP_REFRESH_PATHS.has(pathname) &&
-    isReplayableBody(init.body)
+    isReplayableBody(requestInit.body)
   ) {
-    const refreshed = await attemptSilentRefresh();
-    if (refreshed) {
+    const refreshOutcome = await attemptSilentRefresh();
+    if (refreshOutcome === 'ok') {
       response = await doFetch();
+    } else if (refreshOutcome === 'transient_failed') {
+      throw new ApiError(
+        503,
+        'TEMPORARY_UNAVAILABLE',
+        'Authentication service temporarily unavailable',
+      );
     }
   }
 

@@ -1,10 +1,21 @@
 import { createContext, useContext } from 'react';
 import type { LoginInput, RegisterInput, UserProfile } from '@finmanager/shared';
 
+export type AuthStatus =
+  | 'initializing'
+  | 'authenticated'
+  | 'unauthenticated'
+  | 'temporarily_unavailable'
+  | 'offline'
+  | 'refreshing';
+
 export interface AuthContextValue {
   user: UserProfile | null;
+  status: AuthStatus;
   isLoading: boolean;
   isOfflineSession: boolean;
+  retryExhausted: boolean;
+  retryAuth: () => void;
   login: (input: LoginInput) => Promise<UserProfile>;
   register: (input: RegisterInput) => Promise<UserProfile>;
   logout: () => Promise<void>;
