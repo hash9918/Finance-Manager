@@ -13,7 +13,7 @@ import { NavLink } from 'react-router-dom';
 import { useAuth } from '../../contexts/useAuth';
 import { StatusPill } from '../ui/StatusPill';
 import { ThemeToggle } from '../ui/ThemeToggle';
-import { UserAvatar } from '../ui/UserAvatar';
+import { AccountMenu } from './AccountMenu';
 import { NAV_TABS } from './navConfig';
 
 interface DesktopSidebarProps {
@@ -187,14 +187,14 @@ export function DesktopSidebar({
               collapsed ? 'justify-center' : 'justify-between gap-2'
             }`}
           >
-            <div className="flex min-w-0 items-center gap-2.5">
-              <UserAvatar user={user} />
-              {!collapsed && (
-                <div className="min-w-0">
-                  <p className="truncate text-xs font-medium text-foreground">{user.name}</p>
-                  <p className="truncate text-[11px] text-muted">{user.email}</p>
-                </div>
-              )}
+            <div className="min-w-0 flex-1">
+              <AccountMenu
+                user={user}
+                placement="top"
+                showDetailsInTrigger={!collapsed}
+                triggerAriaLabel="Open desktop account menu"
+                onLogout={() => void logout()}
+              />
             </div>
             {!collapsed && (
               <button

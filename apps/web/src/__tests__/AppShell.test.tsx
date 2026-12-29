@@ -177,4 +177,42 @@ describe('AppShell & Auth Guard', () => {
       });
     }
   });
+
+  it('opens mobile and desktop account menus with user name, email, and Export & Backup link when avatar is tapped', async () => {
+    const user = userEvent.setup();
+    renderApp('/', true);
+
+    // Mobile avatar trigger
+    const mobileAvatarButton = await screen.findByRole('button', {
+      name: 'Open mobile account menu',
+    });
+    await user.click(mobileAvatarButton);
+
+    const mobileMenu = screen.getByRole('menu', { name: 'Account menu' });
+    expect(mobileMenu).toBeInTheDocument();
+    expect(mobileMenu).toHaveTextContent('Aarav Sharma');
+    expect(mobileMenu).toHaveTextContent('aarav@example.com');
+    expect(screen.getByRole('menuitem', { name: 'Export & Backup' })).toHaveAttribute(
+      'href',
+      '/portability',
+    );
+
+    // Close via Escape and test desktop avatar trigger
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('menu', { name: 'Account menu' })).not.toBeInTheDocument();
+
+    const desktopAvatarButton = screen.getByRole('button', {
+      name: 'Open desktop account menu',
+    });
+    await user.click(desktopAvatarButton);
+
+    const desktopMenu = screen.getByRole('menu', { name: 'Account menu' });
+    expect(desktopMenu).toBeInTheDocument();
+    expect(desktopMenu).toHaveTextContent('Aarav Sharma');
+    expect(desktopMenu).toHaveTextContent('aarav@example.com');
+    expect(screen.getByRole('menuitem', { name: 'Export & Backup' })).toHaveAttribute(
+      'href',
+      '/portability',
+    );
+  });
 });

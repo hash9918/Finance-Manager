@@ -77,6 +77,7 @@ export function toUserProfile(user: UserDocument): UserProfile {
     name: user.name,
     avatarUrl: user.avatarUrl ?? null,
     defaultCurrency: user.defaultCurrency,
+    hasPassword: Boolean(user.passwordHash),
     createdAt: user.createdAt.toISOString(),
     updatedAt: user.updatedAt.toISOString(),
   };

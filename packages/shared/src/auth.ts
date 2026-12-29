@@ -28,10 +28,20 @@ export const UserProfileSchema = z.object({
   name: z.string(),
   avatarUrl: z.string().url().nullable(),
   defaultCurrency: CurrencyCodeSchema,
+  hasPassword: z.boolean().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
 export type UserProfile = z.infer<typeof UserProfileSchema>;
+
+export const ChangePasswordSchema = z.object({
+  currentPassword: z.string().min(1, 'Current password is required').max(128),
+  newPassword: z
+    .string()
+    .min(8, 'New password must be at least 8 characters')
+    .max(128, 'New password must be at most 128 characters'),
+});
+export type ChangePasswordInput = z.infer<typeof ChangePasswordSchema>;
 
 export const AuthResponseSchema = z.object({
   user: UserProfileSchema,

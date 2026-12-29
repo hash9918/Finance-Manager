@@ -1,11 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
   <rect width="64" height="64" rx="16" fill="#09090B"/>
   <defs>
-    <linearGradient id="fm-grad" x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
+    <linearGradient id="fm-grad" x1="10" y1="10" x2="54" y2="54" gradientUnits="userSpaceOnUse">
       <stop stop-color="#6366F1"/>
       <stop offset="1" stop-color="#7C3AED"/>
     </linearGradient>
   </defs>
-  <rect x="10" y="10" width="44" height="44" rx="12" fill="url(#fm-grad)"/>
-  <path d="M23 22H41M23 30H37M23 22V44M23 30L37 44" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="10" y="10" width="44" height="44" rx="11" fill="url(#fm-grad)" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="1"/>
+  <rect x="19" y="21" width="26" height="22" rx="4.5" stroke="#FFFFFF" stroke-width="2.6"/>
+  <line x1="20.5" y1="27.5" x2="43.5" y2="27.5" stroke="#FFFFFF" stroke-opacity="0.85" stroke-width="2"/>
+  <rect x="36" y="31.5" width="10" height="6" rx="3" fill="#FFFFFF"/>
+  <circle cx="39" cy="34.5" r="1.4" fill="#10B981"/>
 </svg>

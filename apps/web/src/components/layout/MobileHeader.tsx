@@ -3,7 +3,7 @@ import { LogOut } from 'lucide-react';
 import { useAuth } from '../../contexts/useAuth';
 import { StatusPill } from '../ui/StatusPill';
 import { ThemeToggle } from '../ui/ThemeToggle';
-import { UserAvatar } from '../ui/UserAvatar';
+import { AccountMenu } from './AccountMenu';
 
 export function MobileHeader() {
   const { user, logout } = useAuth();
@@ -15,7 +15,12 @@ export function MobileHeader() {
       <div className="flex h-14 items-center justify-between px-4">
         <div className="flex items-center gap-2.5">
           {user ? (
-            <UserAvatar user={user} />
+            <AccountMenu
+              user={user}
+              placement="bottom"
+              triggerAriaLabel="Open mobile account menu"
+              onLogout={() => void logout()}
+            />
           ) : (
             <div
               aria-label="User profile placeholder"

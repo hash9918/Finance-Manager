@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import {
   BACKUP_SCHEMA_VERSION,
   BackupPayloadSchema,
+  ChangePasswordSchema,
   EncryptedBackupEnvelopeSchema,
   filterTransactions,
   getPeriodDateRange,
@@ -18,10 +19,13 @@ import {
   ChevronDown,
   ChevronUp,
   Download,
+  Eye,
+  EyeOff,
   FileJson,
   FileSpreadsheet,
   FileText,
   Info,
+  KeyRound,
   Lock,
   ShieldCheck,
   Table,
@@ -70,6 +74,13 @@ export function PortabilityPage() {
   const [showFormatGuide, setShowFormatGuide] = useState(false);
   const [purgeConfirmText, setPurgeConfirmText] = useState('');
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
   const [restoreStage, setRestoreStage] = useState<'idle' | 'uploading' | 'syncing' | 'done'>(
     'idle',
   );
@@ -779,6 +790,172 @@ export function PortabilityPage() {
           )}
         </div>
       </div>
+
+      {/* Account & Security (Update Password for email-created accounts) */}
+      {user && (
+        <div className="rounded-2xl border border-subtle bg-card p-5 shadow-sm space-y-4">
+          <div className="flex items-center gap-2">
+            <KeyRound className="h-5 w-5 text-indigo-400" aria-hidden="true" />
+            <div>
+              <h2 className="text-sm font-semibold text-foreground">Account &amp; Security</h2>
+              <p className="text-xs text-muted">
+                Signed in as <span className="font-medium text-foreground">{user.email}</span>
+              </p>
+            </div>
+          </div>
+
+          {user.hasPassword ? (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setPasswordError(null);
+
+                if (newPassword !== confirmNewPassword) {
+                  setPasswordError('New passwords do not match');
+                  return;
+                }
+
+                const parsed = ChangePasswordSchema.safeParse({
+                  currentPassword,
+                  newPassword,
+                });
+                if (!parsed.success) {
+                  const firstIssue = parsed.error.issues[0];
+                  setPasswordError(firstIssue?.message ?? 'Invalid password input');
+                  return;
+                }
+
+                setIsUpdatingPassword(true);
+                try {
+                  await apiFetch<{ ok: true }>('/api/auth/change-password', {
+                    method: 'POST',
+                    body: JSON.stringify(parsed.data),
+                  });
+                  setCurrentPassword('');
+                  setNewPassword('');
+                  setConfirmNewPassword('');
+                  toast.success('Password updated successfully');
+                } catch (err) {
+                  setPasswordError(
+                    err instanceof ApiError
+                      ? err.message
+                      : 'Unable to update password. Please try again.',
+                  );
+                } finally {
+                  setIsUpdatingPassword(false);
+                }
+              }}
+              className="grid grid-cols-1 gap-3 sm:grid-cols-3"
+              noValidate
+            >
+              <div>
+                <label
+                  htmlFor="account-current-password"
+                  className="block text-xs font-medium text-muted"
+                >
+                  Current Password
+                </label>
+                <div className="relative mt-1">
+                  <input
+                    id="account-current-password"
+                    type={showCurrentPassword ? 'text' : 'password'}
+                    autoComplete="current-password"
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    placeholder="Current password"
+                    className="w-full rounded-xl border border-subtle bg-surface/60 py-2 pl-3 pr-9 text-xs text-foreground placeholder:text-muted focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/25"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowCurrentPassword((prev) => !prev)}
+                    aria-label={showCurrentPassword ? 'Hide current password' : 'Show current password'}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1 text-muted hover:text-foreground"
+                  >
+                    {showCurrentPassword ? (
+                      <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : (
+                      <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="account-new-password"
+                  className="block text-xs font-medium text-muted"
+                >
+                  New Password
+                </label>
+                <div className="relative mt-1">
+                  <input
+                    id="account-new-password"
+                    type={showNewPassword ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="Minimum 8 characters"
+                    className="w-full rounded-xl border border-subtle bg-surface/60 py-2 pl-3 pr-9 text-xs text-foreground placeholder:text-muted focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/25"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPassword((prev) => !prev)}
+                    aria-label={showNewPassword ? 'Hide new password' : 'Show new password'}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1 text-muted hover:text-foreground"
+                  >
+                    {showNewPassword ? (
+                      <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : (
+                      <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="account-confirm-password"
+                  className="block text-xs font-medium text-muted"
+                >
+                  Confirm New Password
+                </label>
+                <input
+                  id="account-confirm-password"
+                  type={showNewPassword ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  value={confirmNewPassword}
+                  onChange={(e) => setConfirmNewPassword(e.target.value)}
+                  placeholder="Re-enter new password"
+                  className="mt-1 w-full rounded-xl border border-subtle bg-surface/60 px-3 py-2 text-xs text-foreground placeholder:text-muted focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/25"
+                />
+              </div>
+
+              {passwordError && (
+                <div
+                  role="alert"
+                  className="sm:col-span-3 rounded-xl border border-rose-500/20 bg-rose-500/10 px-3 py-2 text-xs text-rose-400"
+                >
+                  {passwordError}
+                </div>
+              )}
+
+              <div className="sm:col-span-3 flex justify-end">
+                <button
+                  type="submit"
+                  disabled={isUpdatingPassword || !currentPassword || !newPassword || !confirmNewPassword}
+                  className="rounded-xl bg-gradient-to-r from-indigo-500 to-violet-600 px-4 py-2 text-xs font-semibold text-white shadow-glow-brand transition-opacity hover:opacity-95 disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+                >
+                  {isUpdatingPassword ? 'Updating...' : 'Update Password'}
+                </button>
+              </div>
+            </form>
+          ) : (
+            <p className="text-xs text-muted">
+              You signed in with Google. Password management is handled through your Google account.
+            </p>
+          )}
+        </div>
+      )}
 
       {/* Danger Zone: Purge All Data or Delete Account */}
       <div className="rounded-2xl border border-rose-500/30 bg-card p-5 shadow-sm space-y-4">

@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { Router, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
-import { LoginSchema, RegisterSchema } from '@finmanager/shared';
+import { ChangePasswordSchema, LoginSchema, RegisterSchema } from '@finmanager/shared';
 import { logger } from '../config/logger.js';
 import { requireCsrfHeader } from '../middleware/csrf.js';
 import { AppError } from '../middleware/errorHandler.js';
@@ -149,6 +149,49 @@ export function createAuthRouter(config: AuthRouterConfig): Router {
     }
   });
 
+  router.post('/change-password', requireAuth, requireCsrfHeader, async (req, res, next) => {
+    try {
+      const userId = req.user?.id;
+      if (!userId) {
+        throw new AppError(401, 'UNAUTHORIZED', 'Authentication required');
+      }
+
+      const input = ChangePasswordSchema.parse(req.body);
+      const user = await UserModel.findById(userId);
+      if (!user) {
+        throw new AppError(401, 'UNAUTHORIZED', 'User not found');
+      }
+
+      if (!user.passwordHash) {
+        throw new AppError(
+          400,
+          'OAUTH_ACCOUNT_NO_PASSWORD',
+          'Password update is not available for Google sign-in accounts',
+        );
+      }
+
+      const validCurrent = await verifyPassword(input.currentPassword, user.passwordHash);
+      if (!validCurrent) {
+        throw new AppError(401, 'INVALID_CREDENTIALS', 'Current password is incorrect');
+      }
+
+      if (input.currentPassword === input.newPassword) {
+        throw new AppError(
+          400,
+          'SAME_PASSWORD',
+          'New password must be different from your current password',
+        );
+      }
+
+      user.passwordHash = await hashPassword(input.newPassword);
+      await user.save();
+
+      res.status(200).json({ ok: true });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   router.post('/refresh', requireCsrfHeader, async (req, res, next) => {
     try {
       const rawRefreshToken = req.cookies?.[REFRESH_COOKIE_NAME] as string | undefined;
@@ -201,6 +244,49 @@ export function createAuthRouter(config: AuthRouterConfig): Router {
       }
 
       res.status(200).json({ user: toUserProfile(user) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/change-password', requireAuth, requireCsrfHeader, async (req, res, next) => {
+    try {
+      const userId = req.user?.id;
+      if (!userId) {
+        throw new AppError(401, 'UNAUTHORIZED', 'Authentication required');
+      }
+
+      const input = ChangePasswordSchema.parse(req.body);
+      const user = await UserModel.findById(userId);
+      if (!user) {
+        throw new AppError(401, 'UNAUTHORIZED', 'User not found');
+      }
+
+      if (!user.passwordHash) {
+        throw new AppError(
+          400,
+          'OAUTH_ACCOUNT_NO_PASSWORD',
+          'Password update is not available for Google sign-in accounts',
+        );
+      }
+
+      const validCurrent = await verifyPassword(input.currentPassword, user.passwordHash);
+      if (!validCurrent) {
+        throw new AppError(401, 'INVALID_CREDENTIALS', 'Current password is incorrect');
+      }
+
+      if (input.currentPassword === input.newPassword) {
+        throw new AppError(
+          400,
+          'SAME_PASSWORD',
+          'New password must be different from your current password',
+        );
+      }
+
+      user.passwordHash = await hashPassword(input.newPassword);
+      await user.save();
+
+      res.status(200).json({ ok: true });
     } catch (err) {
       next(err);
     }

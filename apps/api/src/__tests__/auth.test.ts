@@ -438,4 +438,60 @@ describe('Auth endpoints & token rotation', () => {
     expect(me2.status).toBe(200);
     expect(me2.body.user.email).toBe('multi@example.com');
   });
+
+  it('allows email/password accounts to update password and rejects Google-only accounts', async () => {
+    const reg = await request(app)
+      .post('/api/auth/register')
+      .set('X-Requested-With', 'FinManager')
+      .send({
+        email: 'pwchange@example.com',
+        password: 'OldPassword123!',
+        name: 'PW User',
+      });
+    expect(reg.status).toBe(201);
+    expect(reg.body.user.hasPassword).toBe(true);
+    const accessCookie = extractCookie(reg.headers['set-cookie'], 'access_token') ?? '';
+
+    const wrongCurrent = await request(app)
+      .post('/api/auth/change-password')
+      .set('X-Requested-With', 'FinManager')
+      .set('Cookie', [accessCookie])
+      .send({ currentPassword: 'WrongPassword!', newPassword: 'NewPassword123!' });
+    expect(wrongCurrent.status).toBe(401);
+
+    const updated = await request(app)
+      .post('/api/auth/change-password')
+      .set('X-Requested-With', 'FinManager')
+      .set('Cookie', [accessCookie])
+      .send({ currentPassword: 'OldPassword123!', newPassword: 'NewPassword123!' });
+    expect(updated.status).toBe(200);
+    expect(updated.body).toEqual({ ok: true });
+
+    const loginNew = await request(app)
+      .post('/api/auth/login')
+      .set('X-Requested-With', 'FinManager')
+      .send({ email: 'pwchange@example.com', password: 'NewPassword123!' });
+    expect(loginNew.status).toBe(200);
+
+    // Google-only user (passwordHash: null) cannot update password
+    const googleUser = await UserModel.create({
+      email: 'googleonly@example.com',
+      passwordHash: null,
+      name: 'Google User',
+      googleId: 'google-sub-only',
+      defaultCurrency: 'INR',
+    });
+    const { signAccessToken } = await import('../services/authService.js');
+    const googleAccess = signAccessToken(
+      googleUser._id,
+      'test-secret-key-at-least-16-chars',
+    );
+    const googleAttempt = await request(app)
+      .post('/api/auth/change-password')
+      .set('X-Requested-With', 'FinManager')
+      .set('Cookie', [`access_token=${googleAccess}`])
+      .send({ currentPassword: 'OldPassword123!', newPassword: 'NewPassword123!' });
+    expect(googleAttempt.status).toBe(400);
+    expect(googleAttempt.body.error.code).toBe('OAUTH_ACCOUNT_NO_PASSWORD');
+  });
 });
