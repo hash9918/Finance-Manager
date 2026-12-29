@@ -5,7 +5,12 @@ import express, { type Express } from 'express';
 import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
 import { logger } from './config/logger.js';
-import { AppError, errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import {
+  AppError,
+  errorHandler,
+  notFoundHandler,
+  sanitizeUrlForLog,
+} from './middleware/errorHandler.js';
 import { sanitizeNoSqlOperators } from './middleware/sanitize.js';
 import { createAccountRouter } from './routes/account.js';
 import { createAuthRouter } from './routes/auth.js';
@@ -23,6 +28,7 @@ export interface AppOptions {
   jwtAccessSecret?: string;
   nodeEnv?: 'development' | 'test' | 'production';
   cookieSameSite?: 'lax' | 'none' | 'strict';
+  cookieSecure?: boolean;
   googleClientId?: string;
   googleClientSecret?: string;
   googleCallbackUrl?: string;
@@ -84,7 +90,7 @@ export function createApp(options: AppOptions): Express {
       logger.info(
         {
           method: req.method,
-          url: req.originalUrl,
+          url: sanitizeUrlForLog(req.originalUrl),
           statusCode: res.statusCode,
           durationMs: Date.now() - start,
         },
@@ -103,6 +109,7 @@ export function createApp(options: AppOptions): Express {
       isProd: nodeEnv === 'production',
       isTest,
       cookieSameSite: options.cookieSameSite,
+      cookieSecure: options.cookieSecure,
       googleClientId: options.googleClientId,
       googleClientSecret: options.googleClientSecret,
       googleCallbackUrl: options.googleCallbackUrl,
@@ -122,6 +129,7 @@ export function createApp(options: AppOptions): Express {
       jwtAccessSecret,
       isProd: nodeEnv === 'production',
       cookieSameSite: options.cookieSameSite,
+      cookieSecure: options.cookieSecure,
     }),
   );
 

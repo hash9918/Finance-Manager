@@ -24,6 +24,7 @@ async function bootstrap(): Promise<void> {
     jwtAccessSecret: env.JWT_ACCESS_SECRET,
     nodeEnv: env.NODE_ENV,
     cookieSameSite: env.COOKIE_SAME_SITE,
+    cookieSecure: env.COOKIE_SECURE,
     googleClientId: env.GOOGLE_CLIENT_ID,
     googleClientSecret: env.GOOGLE_CLIENT_SECRET,
     googleCallbackUrl: env.GOOGLE_CALLBACK_URL,

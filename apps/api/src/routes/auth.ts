@@ -1,7 +1,8 @@
 import crypto from 'node:crypto';
-import { Router } from 'express';
+import { Router, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import { LoginSchema, RegisterSchema } from '@finmanager/shared';
+import { logger } from '../config/logger.js';
 import { requireCsrfHeader } from '../middleware/csrf.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { createRequireAuth } from '../middleware/requireAuth.js';
@@ -13,6 +14,7 @@ import {
   issueTokenPair,
   OAUTH_STATE_COOKIE_NAME,
   REFRESH_COOKIE_NAME,
+  resolveCookieSecure,
   revokeRefreshTokenFamily,
   rotateRefreshToken,
   setAuthCookies,
@@ -25,27 +27,40 @@ export interface AuthRouterConfig {
   isProd: boolean;
   isTest: boolean;
   cookieSameSite?: 'lax' | 'none' | 'strict';
+  cookieSecure?: boolean;
   googleClientId?: string;
   googleClientSecret?: string;
   googleCallbackUrl?: string;
 }
 
 interface GoogleTokenResponse {
-  access_token: string;
+  access_token?: string;
   id_token?: string;
 }
 
 interface GoogleUserInfo {
-  sub: string;
-  email: string;
+  sub?: string;
+  email?: string;
   email_verified?: boolean;
   name?: string;
   picture?: string;
 }
 
+function timingSafeEqualString(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function redirectWithOAuthError(res: Response, frontendOrigin: string, code: string): void {
+  res.redirect(302, `${frontendOrigin}/login?oauth_error=${encodeURIComponent(code)}`);
+}
+
 export function createAuthRouter(config: AuthRouterConfig): Router {
   const router = Router();
   const requireAuth = createRequireAuth(config.jwtAccessSecret);
+  const frontendOrigin = config.corsOrigin.replace(/\/+$/, '');
 
   const strictAuthRateLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
@@ -86,7 +101,14 @@ export function createAuthRouter(config: AuthRouterConfig): Router {
         user._id,
         config.jwtAccessSecret,
       );
-      setAuthCookies(res, accessToken, refreshToken, config.isProd, config.cookieSameSite);
+      setAuthCookies(
+        res,
+        accessToken,
+        refreshToken,
+        config.isProd,
+        config.cookieSameSite,
+        config.cookieSecure,
+      );
 
       res.status(201).json({ user: toUserProfile(user) });
     } catch (err) {
@@ -112,7 +134,14 @@ export function createAuthRouter(config: AuthRouterConfig): Router {
         user._id,
         config.jwtAccessSecret,
       );
-      setAuthCookies(res, accessToken, refreshToken, config.isProd, config.cookieSameSite);
+      setAuthCookies(
+        res,
+        accessToken,
+        refreshToken,
+        config.isProd,
+        config.cookieSameSite,
+        config.cookieSecure,
+      );
 
       res.status(200).json({ user: toUserProfile(user) });
     } catch (err) {
@@ -134,12 +163,13 @@ export function createAuthRouter(config: AuthRouterConfig): Router {
         result.refreshToken,
         config.isProd,
         config.cookieSameSite,
+        config.cookieSecure,
       );
 
       res.status(200).json({ user: toUserProfile(result.user) });
     } catch (err) {
       if (err instanceof AppError && err.statusCode === 401) {
-        clearAuthCookies(res, config.isProd, config.cookieSameSite);
+        clearAuthCookies(res, config.isProd, config.cookieSameSite, config.cookieSecure);
       }
       next(err);
     }
@@ -151,7 +181,7 @@ export function createAuthRouter(config: AuthRouterConfig): Router {
       if (rawRefreshToken) {
         await revokeRefreshTokenFamily(rawRefreshToken);
       }
-      clearAuthCookies(res, config.isProd, config.cookieSameSite);
+      clearAuthCookies(res, config.isProd, config.cookieSameSite, config.cookieSecure);
       res.status(200).json({ ok: true });
     } catch (err) {
       next(err);
@@ -176,9 +206,10 @@ export function createAuthRouter(config: AuthRouterConfig): Router {
     }
   });
 
-  router.get('/google', (_req, res, next) => {
+  router.get('/google', (_req, res) => {
     if (!config.googleClientId || !config.googleClientSecret || !config.googleCallbackUrl) {
-      next(new AppError(503, 'OAUTH_NOT_CONFIGURED', 'Google OAuth is not configured'));
+      logger.warn({ reason: 'oauth_not_configured' }, 'Google OAuth initiated while not configured');
+      redirectWithOAuthError(res, frontendOrigin, 'oauth_not_configured');
       return;
     }
 
@@ -186,7 +217,7 @@ export function createAuthRouter(config: AuthRouterConfig): Router {
     const cookieSameSite = config.cookieSameSite ?? 'lax';
     res.cookie(OAUTH_STATE_COOKIE_NAME, state, {
       httpOnly: true,
-      secure: config.isProd || cookieSameSite === 'none',
+      secure: resolveCookieSecure(config.isProd, cookieSameSite, config.cookieSecure),
       sameSite: cookieSameSite,
       path: '/api/auth/google',
       maxAge: 10 * 60 * 1000,
@@ -205,77 +236,151 @@ export function createAuthRouter(config: AuthRouterConfig): Router {
     res.redirect(302, `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`);
   });
 
-  router.get('/google/callback', async (req, res, next) => {
+  router.get('/google/callback', async (req, res) => {
+    const cookieSameSite = config.cookieSameSite ?? 'lax';
+    const cookieSecure = resolveCookieSecure(config.isProd, cookieSameSite, config.cookieSecure);
+
+    res.clearCookie(OAUTH_STATE_COOKIE_NAME, {
+      httpOnly: true,
+      secure: cookieSecure,
+      sameSite: cookieSameSite,
+      path: '/api/auth/google',
+    });
+
     try {
       if (!config.googleClientId || !config.googleClientSecret || !config.googleCallbackUrl) {
-        throw new AppError(503, 'OAUTH_NOT_CONFIGURED', 'Google OAuth is not configured');
+        logger.warn({ reason: 'oauth_not_configured' }, 'Google OAuth callback while not configured');
+        redirectWithOAuthError(res, frontendOrigin, 'oauth_not_configured');
+        return;
+      }
+
+      const providerError =
+        typeof req.query['error'] === 'string' ? req.query['error'].trim() : '';
+      if (providerError) {
+        const mapped = providerError === 'access_denied' ? 'access_denied' : 'oauth_failed';
+        logger.warn(
+          { reason: 'provider_error', providerError },
+          'Google OAuth callback received provider error',
+        );
+        redirectWithOAuthError(res, frontendOrigin, mapped);
+        return;
       }
 
       const code = typeof req.query['code'] === 'string' ? req.query['code'] : '';
       const state = typeof req.query['state'] === 'string' ? req.query['state'] : '';
       const cookieState = req.cookies?.[OAUTH_STATE_COOKIE_NAME] as string | undefined;
 
-      const cookieSameSite = config.cookieSameSite ?? 'lax';
-      res.clearCookie(OAUTH_STATE_COOKIE_NAME, {
-        httpOnly: true,
-        secure: config.isProd || cookieSameSite === 'none',
-        sameSite: cookieSameSite,
-        path: '/api/auth/google',
-      });
-
-      if (!code || !state || !cookieState || state !== cookieState) {
-        throw new AppError(400, 'INVALID_OAUTH_STATE', 'Invalid Google OAuth state');
+      if (!cookieState) {
+        logger.warn({ reason: 'missing_state' }, 'Google OAuth callback missing state cookie');
+        redirectWithOAuthError(res, frontendOrigin, 'missing_state');
+        return;
       }
 
-      const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({
-          code,
-          client_id: config.googleClientId,
-          client_secret: config.googleClientSecret,
-          redirect_uri: config.googleCallbackUrl,
-          grant_type: 'authorization_code',
-        }),
-      });
+      if (!code || !state || !timingSafeEqualString(state, cookieState)) {
+        logger.warn({ reason: 'invalid_state' }, 'Google OAuth callback invalid state or missing code');
+        redirectWithOAuthError(res, frontendOrigin, 'invalid_state');
+        return;
+      }
+
+      let tokenRes: globalThis.Response;
+      try {
+        tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({
+            code,
+            client_id: config.googleClientId,
+            client_secret: config.googleClientSecret,
+            redirect_uri: config.googleCallbackUrl,
+            grant_type: 'authorization_code',
+          }),
+        });
+      } catch (err) {
+        logger.error({ err, reason: 'exchange_network_error' }, 'Google OAuth token exchange request failed');
+        redirectWithOAuthError(res, frontendOrigin, 'exchange_failed');
+        return;
+      }
 
       if (!tokenRes.ok) {
-        throw new AppError(502, 'OAUTH_EXCHANGE_FAILED', 'Failed to exchange Google OAuth code');
+        logger.warn(
+          { reason: 'exchange_failed', status: tokenRes.status },
+          'Google OAuth token exchange returned non-OK status',
+        );
+        redirectWithOAuthError(res, frontendOrigin, 'exchange_failed');
+        return;
       }
 
       const tokenJson = (await tokenRes.json()) as GoogleTokenResponse;
-      const userInfoRes = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
-        headers: { Authorization: `Bearer ${tokenJson.access_token}` },
-      });
+      if (!tokenJson.access_token) {
+        logger.warn({ reason: 'exchange_missing_access_token' }, 'Google OAuth token response missing access_token');
+        redirectWithOAuthError(res, frontendOrigin, 'exchange_failed');
+        return;
+      }
+
+      let userInfoRes: globalThis.Response;
+      try {
+        userInfoRes = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
+          headers: { Authorization: `Bearer ${tokenJson.access_token}` },
+        });
+      } catch (err) {
+        logger.error({ err, reason: 'userinfo_network_error' }, 'Google OAuth userinfo request failed');
+        redirectWithOAuthError(res, frontendOrigin, 'userinfo_failed');
+        return;
+      }
 
       if (!userInfoRes.ok) {
-        throw new AppError(502, 'OAUTH_USERINFO_FAILED', 'Failed to fetch Google user profile');
+        logger.warn(
+          { reason: 'userinfo_failed', status: userInfoRes.status },
+          'Google OAuth userinfo returned non-OK status',
+        );
+        redirectWithOAuthError(res, frontendOrigin, 'userinfo_failed');
+        return;
       }
 
       const profile = (await userInfoRes.json()) as GoogleUserInfo;
-      if (!profile.email) {
-        throw new AppError(400, 'OAUTH_NO_EMAIL', 'Google account did not provide an email');
+      if (!profile.sub || !profile.email) {
+        logger.warn({ reason: 'no_email' }, 'Google OAuth profile missing sub or email');
+        redirectWithOAuthError(res, frontendOrigin, 'no_email');
+        return;
       }
 
-      const normalizedEmail = profile.email.toLowerCase();
-      let user = await UserModel.findOne({
-        $or: [{ googleId: profile.sub }, { email: normalizedEmail }],
-      });
+      if (profile.email_verified !== true) {
+        logger.warn({ reason: 'unverified_email' }, 'Google OAuth rejected unverified email');
+        redirectWithOAuthError(res, frontendOrigin, 'unverified_email');
+        return;
+      }
+
+      const normalizedEmail = profile.email.trim().toLowerCase();
+      let user = await UserModel.findOne({ googleId: profile.sub });
 
       if (!user) {
-        user = await UserModel.create({
-          email: normalizedEmail,
-          name: profile.name ?? normalizedEmail.split('@')[0] ?? 'User',
-          avatarUrl: profile.picture ?? null,
-          googleId: profile.sub,
-          defaultCurrency: 'INR',
-        });
-        await seedDefaultCategoriesForUser(user._id);
-      } else {
-        user.googleId = profile.sub;
-        if (profile.picture && !user.avatarUrl) {
-          user.avatarUrl = profile.picture;
+        user = await UserModel.findOne({ email: normalizedEmail });
+        if (user) {
+          if (user.googleId && user.googleId !== profile.sub) {
+            logger.warn(
+              { reason: 'account_conflict', userId: user._id },
+              'Google OAuth account link rejected due to conflicting googleId',
+            );
+            redirectWithOAuthError(res, frontendOrigin, 'account_conflict');
+            return;
+          }
+          user.googleId = profile.sub;
+          if (profile.picture && !user.avatarUrl) {
+            user.avatarUrl = profile.picture;
+          }
+          await user.save();
+        } else {
+          user = await UserModel.create({
+            email: normalizedEmail,
+            name: profile.name?.trim() || normalizedEmail.split('@')[0] || 'User',
+            avatarUrl: profile.picture ?? null,
+            googleId: profile.sub,
+            defaultCurrency: 'INR',
+          });
+          await seedDefaultCategoriesForUser(user._id);
         }
+      } else if (profile.picture && !user.avatarUrl) {
+        user.avatarUrl = profile.picture;
         await user.save();
       }
 
@@ -283,11 +388,19 @@ export function createAuthRouter(config: AuthRouterConfig): Router {
         user._id,
         config.jwtAccessSecret,
       );
-      setAuthCookies(res, accessToken, refreshToken, config.isProd, config.cookieSameSite);
+      setAuthCookies(
+        res,
+        accessToken,
+        refreshToken,
+        config.isProd,
+        config.cookieSameSite,
+        config.cookieSecure,
+      );
 
-      res.redirect(302, `${config.corsOrigin}/`);
+      res.redirect(302, `${frontendOrigin}/`);
     } catch (err) {
-      next(err);
+      logger.error({ err, reason: 'oauth_unexpected_error' }, 'Unexpected Google OAuth callback error');
+      redirectWithOAuthError(res, frontendOrigin, 'oauth_failed');
     }
   });
 

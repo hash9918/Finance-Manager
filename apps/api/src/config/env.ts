@@ -7,6 +7,10 @@ const EnvSchema = z.object({
   MONGODB_URI: z.string().min(1).default('mongodb://127.0.0.1:27017/finmanager'),
   CORS_ORIGIN: z.string().min(1).default('http://localhost:5173'),
   COOKIE_SAME_SITE: z.enum(['lax', 'none', 'strict']).default('lax'),
+  COOKIE_SECURE: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((v) => (v === undefined ? undefined : v === 'true')),
   LOG_LEVEL: z
     .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
     .default('info'),

@@ -17,6 +17,7 @@ export interface AccountRouterConfig {
   jwtAccessSecret: string;
   isProd: boolean;
   cookieSameSite?: 'lax' | 'none' | 'strict';
+  cookieSecure?: boolean;
 }
 
 export function createAccountRouter(config: AccountRouterConfig): Router {
@@ -71,7 +72,7 @@ export function createAccountRouter(config: AccountRouterConfig): Router {
         UserModel.deleteOne({ _id: userId }),
       ]);
 
-      clearAuthCookies(res, config.isProd, config.cookieSameSite);
+      clearAuthCookies(res, config.isProd, config.cookieSameSite, config.cookieSecure);
       res.status(200).json({ ok: true });
     } catch (err) {
       next(err);

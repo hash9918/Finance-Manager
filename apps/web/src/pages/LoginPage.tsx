@@ -2,20 +2,48 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { LoginSchema, type LoginInput } from '@finmanager/shared';
 import { motion } from 'framer-motion';
 import { Eye, EyeOff, Lock, Mail, Wallet } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { GoogleSignInButton } from '../components/auth/GoogleSignInButton';
 import { ThemeToggle } from '../components/ui/ThemeToggle';
 import { useAuth } from '../contexts/useAuth';
 import { ApiError } from '../lib/apiClient';
 
+const OAUTH_ERROR_MESSAGES: Record<string, string> = {
+  oauth_not_configured: 'Google Sign-In is not configured on the server.',
+  access_denied: 'Google Sign-In was cancelled.',
+  missing_state:
+    'Google Sign-In session expired or cookies were blocked. Please allow cookies and try again.',
+  invalid_state: 'Google Sign-In security check failed. Please try again.',
+  exchange_failed: 'Could not complete Google Sign-In token exchange. Please try again.',
+  userinfo_failed: 'Could not retrieve your Google profile. Please try again.',
+  no_email: 'Your Google account did not provide an email address.',
+  unverified_email:
+    'Your Google email address is not verified. Please verify it with Google first.',
+  account_conflict:
+    'This email is already linked to a different Google account. Sign in with email and password.',
+  oauth_failed: 'Google Sign-In failed. Please try again.',
+};
+
 export function LoginPage() {
   const { user, login } = useAuth();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [serverError, setServerError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
+
+  useEffect(() => {
+    const oauthError = searchParams.get('oauth_error');
+    if (!oauthError) return;
+    setServerError(
+      OAUTH_ERROR_MESSAGES[oauthError] ?? 'Google Sign-In failed. Please try again.',
+    );
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete('oauth_error');
+    setSearchParams(nextParams, { replace: true });
+  }, [searchParams, setSearchParams]);
 
   const {
     register,
