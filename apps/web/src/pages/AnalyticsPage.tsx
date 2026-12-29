@@ -131,8 +131,57 @@ export function AnalyticsPage() {
       categoryIds: [selectedCategoryId],
       fromDate: bounds.fromDate,
       toDate: bounds.toDate,
-    }).slice(0, 25);
+    });
   }, [allTransactions, selectedCategoryId, bounds.fromDate, bounds.toDate]);
+
+  const categoryOverview = useMemo(() => {
+    if (!selectedCategoryId) return null;
+    const cat = categoryMap.get(selectedCategoryId);
+    const breakdownItem = donutData.find((d) => d.categoryId === selectedCategoryId);
+    const totalMinor = filteredCategoryTxs.reduce((sum, tx) => sum + tx.amountMinor, 0);
+    const count = filteredCategoryTxs.length;
+    const avgTxMinor = count > 0 ? Math.round(totalMinor / count) : 0;
+
+    let maxTx: (typeof filteredCategoryTxs)[number] | null = null;
+    const modeMap = new Map<string, { mode: string; amountMinor: number; count: number }>();
+
+    for (const tx of filteredCategoryTxs) {
+      if (!maxTx || tx.amountMinor > maxTx.amountMinor) {
+        maxTx = tx;
+      }
+      const existing = modeMap.get(tx.paymentMode) ?? {
+        mode: tx.paymentMode,
+        amountMinor: 0,
+        count: 0,
+      };
+      existing.amountMinor += tx.amountMinor;
+      existing.count += 1;
+      modeMap.set(tx.paymentMode, existing);
+    }
+
+    const paymentModes = Array.from(modeMap.values()).sort(
+      (a, b) => b.amountMinor - a.amountMinor,
+    );
+
+    const dailyVelocity = aggregateDailyVelocity(
+      filteredCategoryTxs,
+      bounds,
+      'Asia/Kolkata',
+    );
+
+    return {
+      category: cat,
+      color: cat?.color ?? '#6366F1',
+      name: cat?.name ?? 'Category',
+      percentage: breakdownItem?.percentage ?? 0,
+      totalMinor,
+      count,
+      avgTxMinor,
+      maxTx,
+      paymentModes,
+      dailyVelocity,
+    };
+  }, [selectedCategoryId, categoryMap, donutData, filteredCategoryTxs, bounds]);
 
   const formatAmt = (minor: number) =>
     privacyBlur ? `${symbol} ••••••` : formatMinorUnits(minor, currency);
@@ -323,42 +372,13 @@ export function AnalyticsPage() {
               )}
 
               {selectedCategoryId && (
-                <div className="mt-4 border-t border-subtle pt-3">
-                  <p className="mb-2 text-xs font-medium text-muted">
-                    {categoryMap.get(selectedCategoryId)?.name ?? 'Category'} expenses (
-                    {filteredCategoryTxs.length})
-                  </p>
-                  <ul className="max-h-48 space-y-1.5 overflow-y-auto">
-                    {filteredCategoryTxs.map((tx) => {
-                      const cat = categoryMap.get(tx.categoryId);
-                      return (
-                        <li
-                          key={tx.id}
-                          className="flex items-center justify-between gap-2 rounded-lg bg-surface/40 px-2.5 py-1.5 text-xs"
-                        >
-                          <span className="flex min-w-0 items-center gap-2">
-                            <span
-                              className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-white"
-                              style={{ backgroundColor: cat?.color ?? '#64748B' }}
-                            >
-                              <CategoryIcon name={cat?.icon ?? 'Tag'} className="h-3 w-3" />
-                            </span>
-                            <span className="truncate text-foreground">
-                              {tx.description || cat?.name || 'Expense'}
-                            </span>
-                          </span>
-                          <MoneyText
-                            amountMinor={tx.amountMinor}
-                            currency={currency}
-                            type="expense"
-                            showSign
-                            className="text-[11px] font-semibold"
-                          />
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
+                <p className="mt-3 text-center text-[11px] text-muted">
+                  Showing detailed overview for{' '}
+                  <span className="font-medium text-foreground">
+                    {categoryOverview?.name ?? 'selected category'}
+                  </span>{' '}
+                  below.
+                </p>
               )}
             </div>
 
@@ -395,6 +415,229 @@ export function AnalyticsPage() {
               )}
             </div>
           </div>
+
+          {/* Detailed Category Overview (shown when a category is selected) */}
+          {categoryOverview && (
+            <motion.div
+              key={selectedCategoryId}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ type: 'spring', stiffness: 360, damping: 30 }}
+              aria-label={`${categoryOverview.name} detailed overview`}
+              className="rounded-2xl border border-subtle bg-card p-5 shadow-sm dark:shadow-card-dark space-y-5"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-subtle pb-4">
+                <div className="flex items-center gap-3">
+                  <span
+                    className="flex h-10 w-10 items-center justify-center rounded-xl text-white shadow-sm"
+                    style={{ backgroundColor: categoryOverview.color }}
+                  >
+                    <CategoryIcon
+                      name={categoryOverview.category?.icon ?? 'Tag'}
+                      className="h-5 w-5"
+                    />
+                  </span>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h2 className="text-base font-semibold text-foreground">
+                        {categoryOverview.name} Overview
+                      </h2>
+                      <span className="rounded-full border border-subtle bg-surface px-2 py-0.5 font-mono text-[11px] font-medium text-muted">
+                        {categoryOverview.percentage}% of spend
+                      </span>
+                    </div>
+                    <p className="text-xs text-muted">
+                      {bounds.fromDate} → {bounds.toDate}
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedCategoryId(null)}
+                  className="inline-flex items-center gap-1 rounded-xl border border-subtle bg-surface/60 px-3 py-1.5 text-xs font-medium text-muted hover:text-foreground"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  Close
+                </button>
+              </div>
+
+              {/* 4 KPI cards */}
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                <div className="rounded-xl border border-subtle bg-surface/40 p-3.5">
+                  <p className="text-[11px] font-medium text-muted">Total Spent</p>
+                  <p className="mt-1 font-mono text-base font-semibold tabular-nums text-expense">
+                    {formatAmt(categoryOverview.totalMinor)}
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-subtle bg-surface/40 p-3.5">
+                  <p className="text-[11px] font-medium text-muted">Transactions</p>
+                  <p className="mt-1 font-mono text-base font-semibold tabular-nums text-foreground">
+                    {categoryOverview.count}
+                  </p>
+                  <p className="mt-0.5 font-mono text-[11px] tabular-nums text-muted">
+                    Avg {formatAmt(categoryOverview.avgTxMinor)} / tx
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-subtle bg-surface/40 p-3.5">
+                  <p className="text-[11px] font-medium text-muted">Highest Expense</p>
+                  <p className="mt-1 font-mono text-base font-semibold tabular-nums text-foreground">
+                    {categoryOverview.maxTx
+                      ? formatAmt(categoryOverview.maxTx.amountMinor)
+                      : formatAmt(0)}
+                  </p>
+                  {categoryOverview.maxTx && (
+                    <p className="mt-0.5 truncate text-[11px] text-muted">
+                      {categoryOverview.maxTx.description ||
+                        categoryOverview.maxTx.occurredAt.slice(0, 10)}
+                    </p>
+                  )}
+                </div>
+
+                <div className="rounded-xl border border-subtle bg-surface/40 p-3.5">
+                  <p className="text-[11px] font-medium text-muted">Daily Average</p>
+                  <p className="mt-1 font-mono text-base font-semibold tabular-nums text-foreground">
+                    {formatAmt(categoryOverview.dailyVelocity.averageDailyMinor)}
+                  </p>
+                  {categoryOverview.paymentModes[0] && (
+                    <p className="mt-0.5 text-[11px] text-muted">
+                      Top: {categoryOverview.paymentModes[0].mode} (
+                      {categoryOverview.paymentModes[0].count})
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {/* Trend chart + Payment mode breakdown */}
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+                <div className="rounded-xl border border-subtle bg-surface/30 p-4 lg:col-span-2">
+                  <h3 className="text-xs font-semibold text-foreground">
+                    {categoryOverview.name} Daily Trend
+                  </h3>
+                  {categoryOverview.dailyVelocity.points.length === 0 ? (
+                    <p className="mt-6 text-center text-xs text-muted">
+                      No trend data for this period.
+                    </p>
+                  ) : (
+                    <div className="mt-3 h-44">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <AreaChart
+                          data={categoryOverview.dailyVelocity.points}
+                          margin={{ top: 6, right: 8, left: -12, bottom: 0 }}
+                        >
+                          <defs>
+                            <linearGradient id="catTrendGradient" x1="0" y1="0" x2="0" y2="1">
+                              <stop offset="5%" stopColor={categoryOverview.color} stopOpacity={0.45} />
+                              <stop offset="95%" stopColor={categoryOverview.color} stopOpacity={0} />
+                            </linearGradient>
+                          </defs>
+                          <CartesianGrid
+                            strokeDasharray="3 3"
+                            stroke="rgba(148,163,184,0.15)"
+                            vertical={false}
+                          />
+                          <XAxis
+                            dataKey="dateKey"
+                            tickFormatter={(d: string) => d.slice(5)}
+                            tick={{ fontSize: 10, fill: '#94A3B8' }}
+                            axisLine={false}
+                            tickLine={false}
+                          />
+                          <YAxis
+                            tickFormatter={(v: number) =>
+                              privacyBlur ? '••' : formatCompactAxis(v, symbol)
+                            }
+                            tick={{ fontSize: 10, fill: '#94A3B8' }}
+                            axisLine={false}
+                            tickLine={false}
+                          />
+                          <Tooltip content={<ChartTooltip currency={currency} />} />
+                          <Area
+                            type="monotone"
+                            dataKey="expenseMinor"
+                            name={categoryOverview.name}
+                            stroke={categoryOverview.color}
+                            strokeWidth={2}
+                            fill="url(#catTrendGradient)"
+                          />
+                        </AreaChart>
+                      </ResponsiveContainer>
+                    </div>
+                  )}
+                </div>
+
+                <div className="rounded-xl border border-subtle bg-surface/30 p-4 space-y-3">
+                  <h3 className="text-xs font-semibold text-foreground">Payment Modes</h3>
+                  {categoryOverview.paymentModes.length === 0 ? (
+                    <p className="text-xs text-muted">No payment mode data.</p>
+                  ) : (
+                    <ul className="space-y-2.5">
+                      {categoryOverview.paymentModes.map((pm) => {
+                        const pct =
+                          categoryOverview.totalMinor > 0
+                            ? Math.round((pm.amountMinor / categoryOverview.totalMinor) * 100)
+                            : 0;
+                        return (
+                          <li key={pm.mode} className="space-y-1">
+                            <div className="flex items-center justify-between text-xs">
+                              <span className="font-medium text-foreground">
+                                {pm.mode} <span className="text-muted">({pm.count})</span>
+                              </span>
+                              <span className="font-mono tabular-nums text-muted">
+                                {formatAmt(pm.amountMinor)} · {pct}%
+                              </span>
+                            </div>
+                            <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface">
+                              <div
+                                className="h-full rounded-full"
+                                style={{
+                                  width: `${pct}%`,
+                                  backgroundColor: categoryOverview.color,
+                                }}
+                              />
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </div>
+              </div>
+
+              {/* Transactions list */}
+              <div>
+                <h3 className="mb-2 text-xs font-semibold text-foreground">
+                  Transactions ({filteredCategoryTxs.length})
+                </h3>
+                <ul className="max-h-56 divide-y divide-subtle/60 overflow-y-auto rounded-xl border border-subtle bg-surface/20">
+                  {filteredCategoryTxs.slice(0, 25).map((tx) => (
+                    <li
+                      key={tx.id}
+                      className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate font-medium text-foreground">
+                          {tx.description || categoryOverview.name}
+                        </p>
+                        <p className="text-[11px] text-muted">
+                          {tx.occurredAt.slice(0, 10)} · {tx.paymentMode}
+                        </p>
+                      </div>
+                      <MoneyText
+                        amountMinor={tx.amountMinor}
+                        currency={currency}
+                        type="expense"
+                        showSign
+                        className="shrink-0 text-xs font-semibold"
+                      />
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </motion.div>
+          )}
 
           {/* Row 2: Daily Spending Velocity + Top 3 Peak Days */}
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">

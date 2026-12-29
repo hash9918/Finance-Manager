@@ -187,7 +187,7 @@ export function DesktopSidebar({
               collapsed ? 'justify-center' : 'justify-between gap-2'
             }`}
           >
-            <div className="min-w-0 flex-1">
+            <div className={collapsed ? 'flex justify-center' : 'min-w-0 flex-1'}>
               <AccountMenu
                 user={user}
                 placement="top"

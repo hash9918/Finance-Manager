@@ -117,6 +117,14 @@ export function CalendarPage() {
     [monthTransactions, month],
   );
 
+  const monthlyDailyAverageMinor = useMemo(() => {
+    const entries = Object.values(daySummary);
+    const spendingDays = entries.filter((d) => d.expenseMinor > 0);
+    if (spendingDays.length === 0) return 0;
+    const totalExpense = spendingDays.reduce((sum, d) => sum + d.expenseMinor, 0);
+    return Math.round(totalExpense / spendingDays.length);
+  }, [daySummary]);
+
   const groups = useMemo(() => {
     const allGroups = groupTransactionsByDate(monthTransactions);
     if (!selectedDate) return allGroups;
@@ -190,6 +198,31 @@ export function CalendarPage() {
 
       {/* 7-column glassmorphic month grid */}
       <div className="rounded-3xl border border-subtle bg-card/70 p-4 shadow-sm backdrop-blur-xl dark:shadow-card-dark sm:p-5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-subtle/60 pb-2.5 text-[11px] text-muted">
+          <span className="font-mono tabular-nums">
+            Monthly Daily Avg:{' '}
+            <span className="font-semibold text-foreground">
+              {privacyBlur
+                ? `${symbol} ••••••`
+                : formatCompactMinor(monthlyDailyAverageMinor, symbol)}
+            </span>
+          </span>
+          <div className="flex items-center gap-3">
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2.5 w-2.5 rounded-sm bg-emerald-500/35" />
+              Below avg
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2.5 w-2.5 rounded-sm bg-amber-500/40" />
+              Near avg
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2.5 w-2.5 rounded-sm bg-rose-500/45" />
+              High
+            </span>
+          </div>
+        </div>
+
         <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] font-medium uppercase tracking-wider text-muted">
           {WEEKDAYS.map((day) => (
             <div key={day} className="py-1.5">
@@ -212,6 +245,22 @@ export function CalendarPage() {
               }
               const summary = daySummary[cell.dateKey];
               const isSelected = selectedDate === cell.dateKey;
+              const expenseMinor = summary?.expenseMinor ?? 0;
+              const ratio =
+                monthlyDailyAverageMinor > 0 && expenseMinor > 0
+                  ? expenseMinor / monthlyDailyAverageMinor
+                  : 0;
+              // Monthly average fills the bucket to 50%; >= 2x average fills to 100%
+              const fillPercent =
+                expenseMinor > 0
+                  ? Math.min(100, Math.max(10, Math.round(ratio * 50)))
+                  : 0;
+              const bucketColorClass =
+                ratio >= 1.35
+                  ? 'border-t border-rose-400/60 bg-rose-500/25'
+                  : ratio >= 0.85
+                    ? 'border-t border-amber-400/55 bg-amber-500/25'
+                    : 'border-t border-emerald-400/45 bg-emerald-500/20';
 
               return (
                 <button
@@ -219,12 +268,26 @@ export function CalendarPage() {
                   type="button"
                   onClick={() => handleSelectDate(cell.dateKey)}
                   aria-pressed={isSelected}
-                  className={`relative flex h-14 flex-col items-center justify-between rounded-xl border p-1.5 text-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 sm:h-16 sm:p-2 ${
+                  aria-label={
+                    expenseMinor > 0 && monthlyDailyAverageMinor > 0
+                      ? `${formatDayHeading(cell.dateKey)}: spent ${formatCompactMinor(expenseMinor, symbol)}, ${Math.round(ratio * 100)}% of monthly average`
+                      : formatDayHeading(cell.dateKey)
+                  }
+                  className={`relative flex h-14 flex-col items-center justify-between overflow-hidden rounded-xl border p-1.5 text-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 sm:h-16 sm:p-2 ${
                     isSelected
                       ? 'border-indigo-500/60 text-foreground'
                       : 'border-subtle/60 bg-surface/35 text-foreground hover:bg-surface/70'
                   }`}
                 >
+                  {fillPercent > 0 && (
+                    <motion.div
+                      aria-hidden="true"
+                      initial={{ height: 0 }}
+                      animate={{ height: `${fillPercent}%` }}
+                      transition={{ type: 'spring', stiffness: 260, damping: 28 }}
+                      className={`pointer-events-none absolute inset-x-0 bottom-0 ${bucketColorClass}`}
+                    />
+                  )}
                   {isSelected && (
                     <motion.span
                       layoutId="calendar-selected-day"
