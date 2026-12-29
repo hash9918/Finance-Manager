@@ -1,11 +1,12 @@
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthResponseSchema } from '@finmanager/shared';
 import { createApp } from '../app.js';
 import { connectDatabase, disconnectDatabase } from '../config/db.js';
 import { RefreshTokenModel } from '../models/RefreshToken.js';
 import { UserModel } from '../models/User.js';
+import { hashToken } from '../services/authService.js';
 import { createTwoTestUsers } from './helpers/authHelper.js';
 
 function extractCookie(setCookies: string[] | string | undefined, name: string): string | null {
@@ -30,6 +31,10 @@ describe('Auth endpoints & token rotation', () => {
 
   beforeEach(async () => {
     await Promise.all([UserModel.deleteMany({}), RefreshTokenModel.deleteMany({})]);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   afterAll(async () => {
@@ -182,5 +187,255 @@ describe('Auth endpoints & token rotation', () => {
     });
     expect(res.status).toBe(403);
     expect(res.body.error.code).toBe('CSRF_VALIDATION_FAILED');
+  });
+
+  it('supports sequential rotation and stores only SHA-256 token hashes', async () => {
+    const reg = await request(app)
+      .post('/api/auth/register')
+      .set('X-Requested-With', 'FinManager')
+      .send({
+        email: 'seq@example.com',
+        password: 'Password123!',
+        name: 'Seq',
+      });
+    expect(reg.status).toBe(201);
+
+    const cookie1 = extractCookie(reg.headers['set-cookie'], 'refresh_token') ?? '';
+    const raw1 = cookie1.split('=')[1] ?? '';
+    expect(raw1.length).toBeGreaterThan(20);
+
+    // Raw token is never stored in DB; only its SHA-256 hash is stored
+    const doc1 = await RefreshTokenModel.findOne({ tokenHash: hashToken(raw1) });
+    expect(doc1).not.toBeNull();
+    expect(await RefreshTokenModel.findOne({ tokenHash: raw1 })).toBeNull();
+
+    const r1 = await request(app)
+      .post('/api/auth/refresh')
+      .set('X-Requested-With', 'FinManager')
+      .set('Cookie', [cookie1]);
+    expect(r1.status).toBe(200);
+    const cookie2 = extractCookie(r1.headers['set-cookie'], 'refresh_token') ?? '';
+    const raw2 = cookie2.split('=')[1] ?? '';
+
+    const r2 = await request(app)
+      .post('/api/auth/refresh')
+      .set('X-Requested-With', 'FinManager')
+      .set('Cookie', [cookie2]);
+    expect(r2.status).toBe(200);
+    const cookie3 = extractCookie(r2.headers['set-cookie'], 'refresh_token') ?? '';
+    const raw3 = cookie3.split('=')[1] ?? '';
+
+    const updatedDoc1 = await RefreshTokenModel.findOne({ tokenHash: hashToken(raw1) });
+    const updatedDoc2 = await RefreshTokenModel.findOne({ tokenHash: hashToken(raw2) });
+    const activeDoc3 = await RefreshTokenModel.findOne({ tokenHash: hashToken(raw3) });
+
+    expect(updatedDoc1?.revokedAt).not.toBeNull();
+    expect(updatedDoc1?.replacedByHash).toBe(hashToken(raw2));
+    expect(updatedDoc2?.revokedAt).not.toBeNull();
+    expect(updatedDoc2?.replacedByHash).toBe(hashToken(raw3));
+    expect(activeDoc3?.revokedAt).toBeNull();
+    expect(activeDoc3?.familyId).toBe(doc1?.familyId);
+  });
+
+  it('allows only one request to consume a refresh token under concurrent rotation and deterministically revokes the family', async () => {
+    const reg = await request(app)
+      .post('/api/auth/register')
+      .set('X-Requested-With', 'FinManager')
+      .send({
+        email: 'race@example.com',
+        password: 'Password123!',
+        name: 'Race',
+      });
+    const refreshCookie = extractCookie(reg.headers['set-cookie'], 'refresh_token') ?? '';
+    const raw1 = refreshCookie.split('=')[1] ?? '';
+
+    const [resA, resB] = await Promise.all([
+      request(app)
+        .post('/api/auth/refresh')
+        .set('X-Requested-With', 'FinManager')
+        .set('Cookie', [refreshCookie]),
+      request(app)
+        .post('/api/auth/refresh')
+        .set('X-Requested-With', 'FinManager')
+        .set('Cookie', [refreshCookie]),
+    ]);
+
+    const statuses = [resA.status, resB.status].sort();
+    expect(statuses).toEqual([200, 401]);
+
+    const winner = resA.status === 200 ? resA : resB;
+    const loser = resA.status === 401 ? resA : resB;
+    expect(loser.body.error.code).toBe('TOKEN_REUSE_DETECTED');
+
+    const winnerRefreshCookie = extractCookie(winner.headers['set-cookie'], 'refresh_token') ?? '';
+    const rawWinner = winnerRefreshCookie.split('=')[1] ?? '';
+    expect(rawWinner.length).toBeGreaterThan(20);
+
+    // Unused replacement from loser was deleted; only initial + winner replacement exist
+    const user = await UserModel.findOne({ email: 'race@example.com' });
+    const tokens = await RefreshTokenModel.find({ userId: user?._id });
+    expect(tokens).toHaveLength(2);
+
+    const initialDoc = tokens.find((t) => t.tokenHash === hashToken(raw1));
+    const winnerDoc = tokens.find((t) => t.tokenHash === hashToken(rawWinner));
+    expect(initialDoc).toBeDefined();
+    expect(winnerDoc).toBeDefined();
+    expect(initialDoc?.replacedByHash).toBe(hashToken(rawWinner));
+
+    // Entire family (including winner's replacement) is deterministically revoked
+    expect(initialDoc?.revokedAt).not.toBeNull();
+    expect(winnerDoc?.revokedAt).not.toBeNull();
+
+    // Subsequent attempt to continue session with winner's token is rejected
+    const followUp = await request(app)
+      .post('/api/auth/refresh')
+      .set('X-Requested-With', 'FinManager')
+      .set('Cookie', [winnerRefreshCookie]);
+    expect(followUp.status).toBe(401);
+    expect(followUp.body.error.code).toBe('TOKEN_REUSE_DETECTED');
+  });
+
+  it('keeps the previous refresh token usable if replacement insertion fails before claiming', async () => {
+    const reg = await request(app)
+      .post('/api/auth/register')
+      .set('X-Requested-With', 'FinManager')
+      .send({
+        email: 'crash@example.com',
+        password: 'Password123!',
+        name: 'Crash',
+      });
+    const refreshCookie = extractCookie(reg.headers['set-cookie'], 'refresh_token') ?? '';
+    const raw = refreshCookie.split('=')[1] ?? '';
+
+    const createSpy = vi
+      .spyOn(RefreshTokenModel, 'create')
+      .mockRejectedValueOnce(new Error('Simulated DB failure before claim'));
+
+    const failedRes = await request(app)
+      .post('/api/auth/refresh')
+      .set('X-Requested-With', 'FinManager')
+      .set('Cookie', [refreshCookie]);
+    expect(failedRes.status).toBe(500);
+    expect(createSpy).toHaveBeenCalledTimes(1);
+
+    // Original token is still unrevoked and usable
+    const tokenDoc = await RefreshTokenModel.findOne({ tokenHash: hashToken(raw) });
+    expect(tokenDoc?.revokedAt).toBeNull();
+    expect(tokenDoc?.replacedByHash).toBeNull();
+
+    const recoveryRes = await request(app)
+      .post('/api/auth/refresh')
+      .set('X-Requested-With', 'FinManager')
+      .set('Cookie', [refreshCookie]);
+    expect(recoveryRes.status).toBe(200);
+  });
+
+  it('rejects expired refresh tokens with REFRESH_TOKEN_EXPIRED and invalid tokens with INVALID_REFRESH_TOKEN', async () => {
+    const reg = await request(app)
+      .post('/api/auth/register')
+      .set('X-Requested-With', 'FinManager')
+      .send({
+        email: 'expired@example.com',
+        password: 'Password123!',
+        name: 'Expired',
+      });
+    const refreshCookie = extractCookie(reg.headers['set-cookie'], 'refresh_token') ?? '';
+    const raw = refreshCookie.split('=')[1] ?? '';
+
+    await RefreshTokenModel.updateOne(
+      { tokenHash: hashToken(raw) },
+      { $set: { expiresAt: new Date(Date.now() - 60_000) } },
+    );
+
+    const expiredRes = await request(app)
+      .post('/api/auth/refresh')
+      .set('X-Requested-With', 'FinManager')
+      .set('Cookie', [refreshCookie]);
+    expect(expiredRes.status).toBe(401);
+    expect(expiredRes.body.error.code).toBe('REFRESH_TOKEN_EXPIRED');
+
+    const invalidRes = await request(app)
+      .post('/api/auth/refresh')
+      .set('X-Requested-With', 'FinManager')
+      .set('Cookie', ['refresh_token=non-existent-token']);
+    expect(invalidRes.status).toBe(401);
+    expect(invalidRes.body.error.code).toBe('INVALID_REFRESH_TOKEN');
+  });
+
+  it('rejects manually revoked refresh tokens', async () => {
+    const reg = await request(app)
+      .post('/api/auth/register')
+      .set('X-Requested-With', 'FinManager')
+      .send({
+        email: 'revoked@example.com',
+        password: 'Password123!',
+        name: 'Revoked',
+      });
+    const refreshCookie = extractCookie(reg.headers['set-cookie'], 'refresh_token') ?? '';
+    const raw = refreshCookie.split('=')[1] ?? '';
+
+    await RefreshTokenModel.updateOne(
+      { tokenHash: hashToken(raw) },
+      { $set: { revokedAt: new Date() } },
+    );
+
+    const res = await request(app)
+      .post('/api/auth/refresh')
+      .set('X-Requested-With', 'FinManager')
+      .set('Cookie', [refreshCookie]);
+    expect(res.status).toBe(401);
+    expect(res.body.error.code).toBe('TOKEN_REUSE_DETECTED');
+  });
+
+  it('maintains separate independent sessions across multiple devices', async () => {
+    await request(app)
+      .post('/api/auth/register')
+      .set('X-Requested-With', 'FinManager')
+      .send({
+        email: 'multi@example.com',
+        password: 'Password123!',
+        name: 'Multi',
+      });
+
+    // Device 1 logs in
+    const login1 = await request(app)
+      .post('/api/auth/login')
+      .set('X-Requested-With', 'FinManager')
+      .send({ email: 'multi@example.com', password: 'Password123!' });
+    const device1Refresh = extractCookie(login1.headers['set-cookie'], 'refresh_token') ?? '';
+
+    // Device 2 logs in
+    const login2 = await request(app)
+      .post('/api/auth/login')
+      .set('X-Requested-With', 'FinManager')
+      .send({ email: 'multi@example.com', password: 'Password123!' });
+    const device2Refresh = extractCookie(login2.headers['set-cookie'], 'refresh_token') ?? '';
+
+    // Device 1 logs out -> only Device 1's family is revoked
+    const logout1 = await request(app)
+      .post('/api/auth/logout')
+      .set('X-Requested-With', 'FinManager')
+      .set('Cookie', [device1Refresh]);
+    expect(logout1.status).toBe(200);
+
+    const device1AfterLogout = await request(app)
+      .post('/api/auth/refresh')
+      .set('X-Requested-With', 'FinManager')
+      .set('Cookie', [device1Refresh]);
+    expect(device1AfterLogout.status).toBe(401);
+
+    // Device 2 continues refreshing and accessing /api/auth/me unaffected
+    const device2Rotated = await request(app)
+      .post('/api/auth/refresh')
+      .set('X-Requested-With', 'FinManager')
+      .set('Cookie', [device2Refresh]);
+    expect(device2Rotated.status).toBe(200);
+    const device2Access = extractCookie(device2Rotated.headers['set-cookie'], 'access_token') ?? '';
+
+    const me2 = await request(app)
+      .get('/api/auth/me')
+      .set('Cookie', [device2Access]);
+    expect(me2.status).toBe(200);
+    expect(me2.body.user.email).toBe('multi@example.com');
   });
 });

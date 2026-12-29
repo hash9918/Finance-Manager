@@ -59,17 +59,18 @@ export async function rotateRefreshToken(
   jwtAccessSecret: string,
 ): Promise<{ user: UserDocument; accessToken: string; refreshToken: string }> {
   const incomingHash = hashToken(rawRefreshToken);
-  const tokenDoc = await RefreshTokenModel.findOne({ tokenHash: incomingHash });
+  const now = new Date();
 
-  if (!tokenDoc) {
+  const existing = await RefreshTokenModel.findOne({ tokenHash: incomingHash });
+  if (!existing) {
     throw new AppError(401, 'INVALID_REFRESH_TOKEN', 'Invalid refresh token');
   }
 
   // Reuse detection: if token was already revoked or replaced, revoke the entire family
-  if (tokenDoc.revokedAt !== null || tokenDoc.replacedByHash !== null) {
+  if (existing.revokedAt !== null || existing.replacedByHash !== null) {
     await RefreshTokenModel.updateMany(
-      { familyId: tokenDoc.familyId, revokedAt: null },
-      { $set: { revokedAt: new Date() } },
+      { familyId: existing.familyId, revokedAt: null },
+      { $set: { revokedAt: now } },
     );
     throw new AppError(
       401,
@@ -78,25 +79,84 @@ export async function rotateRefreshToken(
     );
   }
 
-  if (tokenDoc.expiresAt.getTime() <= Date.now()) {
+  if (existing.expiresAt.getTime() <= now.getTime()) {
     throw new AppError(401, 'REFRESH_TOKEN_EXPIRED', 'Refresh token expired');
   }
 
-  const user = await UserModel.findById(tokenDoc.userId);
+  const user = await UserModel.findById(existing.userId);
   if (!user) {
+    await RefreshTokenModel.updateMany(
+      { familyId: existing.familyId, revokedAt: null },
+      { $set: { revokedAt: now } },
+    );
     throw new AppError(401, 'UNAUTHORIZED', 'User not found');
   }
 
-  const nextPair = await issueTokenPair(user._id, jwtAccessSecret, tokenDoc.familyId);
+  // Step 1: Insert replacement token first so a crash before the atomic claim leaves
+  // the previous token usable, and a concurrent loser's family revocation cannot miss it.
+  const nextRefreshToken = crypto.randomBytes(48).toString('base64url');
+  const nextRefreshTokenHash = hashToken(nextRefreshToken);
 
-  tokenDoc.revokedAt = new Date();
-  tokenDoc.replacedByHash = nextPair.refreshTokenHash;
-  await tokenDoc.save();
+  await RefreshTokenModel.create({
+    tokenHash: nextRefreshTokenHash,
+    userId: user._id,
+    familyId: existing.familyId,
+    expiresAt: new Date(Date.now() + REFRESH_TOKEN_TTL_MS),
+    revokedAt: null,
+    replacedByHash: null,
+  });
+
+  // Step 2: Atomically claim the previous token in a single operation.
+  const claimedDoc = await RefreshTokenModel.findOneAndUpdate(
+    {
+      _id: existing._id,
+      revokedAt: null,
+      replacedByHash: null,
+      expiresAt: { $gt: now },
+    },
+    {
+      $set: {
+        revokedAt: now,
+        replacedByHash: nextRefreshTokenHash,
+      },
+    },
+    { new: false },
+  );
+
+  // Step 3: If the claim failed (concurrent race or expiry), delete the unused replacement.
+  if (!claimedDoc) {
+    await RefreshTokenModel.deleteOne({ tokenHash: nextRefreshTokenHash });
+
+    const latest = await RefreshTokenModel.findById(existing._id);
+    if (!latest) {
+      throw new AppError(401, 'INVALID_REFRESH_TOKEN', 'Invalid refresh token');
+    }
+
+    if (latest.revokedAt !== null || latest.replacedByHash !== null) {
+      await RefreshTokenModel.updateMany(
+        { familyId: latest.familyId, revokedAt: null },
+        { $set: { revokedAt: new Date() } },
+      );
+      throw new AppError(
+        401,
+        'TOKEN_REUSE_DETECTED',
+        'Refresh token reuse detected; session revoked',
+      );
+    }
+
+    if (latest.expiresAt.getTime() <= Date.now()) {
+      throw new AppError(401, 'REFRESH_TOKEN_EXPIRED', 'Refresh token expired');
+    }
+
+    throw new AppError(401, 'INVALID_REFRESH_TOKEN', 'Invalid refresh token');
+  }
+
+  const accessToken = signAccessToken(user._id, jwtAccessSecret);
 
   return {
     user,
-    accessToken: nextPair.accessToken,
-    refreshToken: nextPair.refreshToken,
+    accessToken,
+    refreshToken: nextRefreshToken,
   };
 }
 
