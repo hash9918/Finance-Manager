@@ -173,6 +173,7 @@ export function RecurringPage() {
               <input
                 id="rec-interval"
                 type="number"
+                inputMode="numeric"
                 min={1}
                 max={365}
                 value={editInterval}

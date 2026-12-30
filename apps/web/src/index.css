@@ -19,6 +19,9 @@
   --shimmer-base: rgba(15, 23, 42, 0.05);
   --shimmer-highlight: rgba(15, 23, 42, 0.1);
   --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -16px rgba(15, 23, 42, 0.08);
+  --vv-height: 100dvh;
+  --vv-offset-top: 0px;
+  --keyboard-inset: 0px;
   --sidebar-width: 15.5rem;
   --sidebar-collapsed-width: 4.5rem;
   --mobile-header-height: 3.25rem;
@@ -69,8 +72,62 @@
     color: var(--text-primary);
   }
 
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']),
+  textarea,
+  select {
+    scroll-margin-top: 4.5rem;
+    scroll-margin-bottom: calc(6rem + env(safe-area-inset-bottom, 0px));
+  }
+
   *:focus-visible {
     outline: none;
+  }
+}
+
+/* Prevent iOS Safari automatic zoom on focus by enforcing >= 16px on mobile form controls */
+@media (max-width: 767px) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not(.fm-amount-display),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
+
+/* Smoothly move fixed mobile bottom nav out of the way while the virtual keyboard is open */
+.fm-mobile-bottom-nav {
+  transition: transform 160ms ease-out, opacity 120ms ease-out;
+}
+
+html[data-keyboard-open='true'] .fm-mobile-bottom-nav {
+  transform: translateY(calc(100% + 1.5rem));
+  opacity: 0;
+  pointer-events: none;
+}
+
+html[data-keyboard-open='true'] .fm-install-banner {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fm-mobile-bottom-nav {
+    transition: none;
+  }
+}
+
+/* Keep mobile bottom sheets anchored inside the active Visual Viewport (iOS & Android) */
+.fm-sheet-viewport {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: var(--vv-offset-top, 0px);
+  height: var(--vv-height, 100dvh);
+}
+
+@media (min-width: 640px) {
+  .fm-sheet-viewport {
+    top: 0;
+    bottom: 0;
+    height: auto;
   }
 }
 
@@ -152,6 +209,53 @@
 
   .pr-safe {
     padding-right: env(safe-area-inset-right, 0px);
+  }
+
+  .fm-page-gutter {
+    padding-left: calc(1rem + env(safe-area-inset-left, 0px));
+    padding-right: calc(1rem + env(safe-area-inset-right, 0px));
+  }
+
+  .fm-header-gutter {
+    padding-left: calc(1rem + env(safe-area-inset-left, 0px));
+    padding-right: calc(1rem + env(safe-area-inset-right, 0px));
+  }
+
+  .fm-nav-gutter {
+    padding-left: calc(0.75rem + env(safe-area-inset-left, 0px));
+    padding-right: calc(0.75rem + env(safe-area-inset-right, 0px));
+  }
+
+  @media (min-width: 390px) {
+    .fm-page-gutter {
+      padding-left: calc(1.25rem + env(safe-area-inset-left, 0px));
+      padding-right: calc(1.25rem + env(safe-area-inset-right, 0px));
+    }
+
+    .fm-header-gutter {
+      padding-left: calc(1.25rem + env(safe-area-inset-left, 0px));
+      padding-right: calc(1.25rem + env(safe-area-inset-right, 0px));
+    }
+
+    .fm-nav-gutter {
+      padding-left: calc(1rem + env(safe-area-inset-left, 0px));
+      padding-right: calc(1rem + env(safe-area-inset-right, 0px));
+    }
+  }
+
+  @media (min-width: 640px) {
+    .fm-page-gutter,
+    .fm-header-gutter {
+      padding-left: calc(1.5rem + env(safe-area-inset-left, 0px));
+      padding-right: calc(1.5rem + env(safe-area-inset-right, 0px));
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .fm-page-gutter {
+      padding-left: 2rem;
+      padding-right: 2rem;
+    }
   }
 }
 

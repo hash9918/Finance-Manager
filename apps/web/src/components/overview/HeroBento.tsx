@@ -142,7 +142,7 @@ export function HeroBento({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3 sm:space-y-4">
       {/* Primary Net Balance */}
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
@@ -186,11 +186,11 @@ export function HeroBento({
       </div>
 
       {/* Compact Horizontal Metrics Strip */}
-      <div className="grid grid-cols-1 gap-3.5 border-y border-subtle py-3.5 sm:grid-cols-3 sm:gap-0 sm:divide-x sm:divide-subtle">
-        <div className="flex items-center justify-between gap-3 sm:pr-6">
-          <div className="min-w-0">
+      <div className="grid grid-cols-1 gap-3 border-y border-subtle py-3 sm:grid-cols-3 sm:gap-0 sm:divide-x sm:divide-subtle sm:py-3.5">
+        <div className="flex min-w-0 items-center justify-between gap-3 sm:pr-6">
+          <div className="min-w-0 flex-1">
             <p className="inline-flex items-center gap-1 text-[11px] font-medium text-muted">
-              <ArrowDownLeft className="h-3 w-3 text-income" aria-hidden="true" />
+              <ArrowDownLeft className="h-3 w-3 shrink-0 text-income" aria-hidden="true" />
               Income
             </p>
             <p className="mt-0.5 truncate font-mono text-base font-semibold tabular-nums text-foreground">
@@ -200,10 +200,10 @@ export function HeroBento({
           <MiniSparkline values={incomeSeries} stroke="#10B981" />
         </div>
 
-        <div className="flex items-center justify-between gap-3 sm:px-6">
-          <div className="min-w-0">
+        <div className="flex min-w-0 items-center justify-between gap-3 sm:px-6">
+          <div className="min-w-0 flex-1">
             <p className="inline-flex items-center gap-1 text-[11px] font-medium text-muted">
-              <ArrowUpRight className="h-3 w-3 text-expense" aria-hidden="true" />
+              <ArrowUpRight className="h-3 w-3 shrink-0 text-expense" aria-hidden="true" />
               Expenses
             </p>
             <p className="mt-0.5 truncate font-mono text-base font-semibold tabular-nums text-foreground">
@@ -213,8 +213,8 @@ export function HeroBento({
           <MiniSparkline values={expenseSeries} stroke="#F43F5E" />
         </div>
 
-        <div className="flex items-center justify-between gap-3 sm:pl-6">
-          <div className="min-w-0">
+        <div className="flex min-w-0 items-center justify-between gap-3 sm:pl-6">
+          <div className="min-w-0 flex-1">
             <p className="text-[11px] font-medium text-muted">Net cash flow</p>
             <p
               className={`mt-0.5 truncate font-mono text-base font-semibold tabular-nums ${

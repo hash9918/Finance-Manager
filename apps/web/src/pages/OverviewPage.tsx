@@ -112,7 +112,7 @@ export function OverviewPage() {
   }, [monthlySummary, categoryMap]);
 
   return (
-    <section aria-labelledby="overview-heading" className="space-y-6">
+    <section aria-labelledby="overview-heading" className="space-y-5 sm:space-y-6">
       {/* A. Clean Header */}
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div className="flex items-baseline gap-3">
@@ -149,7 +149,7 @@ export function OverviewPage() {
       )}
 
       {/* C & D. Balanced 2-Column Main Grid: Spending Breakdown & Recent Activity */}
-      <div className="grid grid-cols-1 gap-8 lg:grid-cols-2 lg:gap-10">
+      <div className="grid grid-cols-1 gap-6 sm:gap-8 lg:grid-cols-2 lg:gap-10">
         {/* C. Spending Breakdown (flat compact horizontal rows) */}
         <div className="flex flex-col space-y-3">
           <div className="flex items-center justify-between gap-3 border-b border-subtle pb-2.5">
@@ -219,7 +219,7 @@ export function OverviewPage() {
               {topMonthlyCategories.map((item) => (
                 <li key={item.id} className="space-y-1.5">
                   <div className="flex items-center justify-between gap-3">
-                    <div className="flex min-w-0 items-center gap-2.5">
+                    <div className="flex min-w-0 flex-1 items-center gap-2.5">
                       <span
                         className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-white"
                         style={{ backgroundColor: item.color }}
@@ -230,13 +230,13 @@ export function OverviewPage() {
                         {item.name}
                       </span>
                     </div>
-                    <div className="flex shrink-0 items-baseline gap-2.5">
+                    <div className="flex shrink-0 items-baseline gap-2">
                       <MoneyText
                         amountMinor={item.spentMinor}
                         currency={currency}
                         className="text-[13px] font-semibold"
                       />
-                      <span className="w-8 text-right font-mono text-[11px] tabular-nums text-subtle">
+                      <span className="min-w-[2.25rem] text-right font-mono text-[11px] tabular-nums text-subtle">
                         {privacyBlur ? '••%' : `${item.sharePct}%`}
                       </span>
                     </div>

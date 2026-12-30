@@ -360,7 +360,7 @@ export function QuickAddDrawer({
     <AnimatePresence>
       {open && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
+          className="fm-sheet-viewport z-50 flex items-end justify-center sm:items-center sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="quick-add-title"
@@ -379,7 +379,7 @@ export function QuickAddDrawer({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 40, scale: 0.98 }}
             transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-            className="relative z-10 flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl border border-subtle bg-card shadow-2xl sm:rounded-2xl"
+            className="relative z-10 flex max-h-[calc(var(--vv-height,100dvh)-1rem)] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl border border-subtle bg-card shadow-2xl sm:max-h-[90dvh] sm:rounded-2xl"
           >
             {/* Scanning laser overlay */}
             {isScanning && (
@@ -485,7 +485,7 @@ export function QuickAddDrawer({
 
             <form
               onSubmit={handleSubmit}
-              className="flex flex-1 flex-col gap-4 overflow-y-auto px-5 pb-6 pt-4 pb-safe"
+              className="flex flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 pb-6 pt-4 pb-safe"
             >
               {/* Recurring templates + type toggle */}
               {tab === 'recurring' && (
@@ -555,7 +555,7 @@ export function QuickAddDrawer({
                   placeholder="0.00"
                   value={amountRaw}
                   onChange={(e) => handleAmountChange(e.target.value)}
-                  className="w-full max-w-[16rem] bg-transparent text-center font-mono text-3xl font-semibold tabular-nums text-foreground placeholder:text-muted/40 focus:outline-none sm:text-4xl"
+                  className="fm-amount-display w-full max-w-[16rem] bg-transparent text-center font-mono text-3xl font-semibold tabular-nums text-foreground placeholder:text-muted/40 focus:outline-none sm:text-4xl"
                 />
               </div>
 
@@ -686,6 +686,7 @@ export function QuickAddDrawer({
                       <input
                         id="rec-interval"
                         type="number"
+                        inputMode="numeric"
                         min={1}
                         max={365}
                         value={interval}

@@ -14,9 +14,9 @@ export function BottomNav({ onNewTransaction }: BottomNavProps) {
   return (
     <nav
       aria-label="Mobile navigation"
-      className="fixed inset-x-0 bottom-0 z-30 border-t border-subtle bg-card/90 pb-safe backdrop-blur-md lg:hidden"
+      className="fm-mobile-bottom-nav fixed inset-x-0 bottom-0 z-30 border-t border-subtle bg-card/90 pb-safe backdrop-blur-md lg:hidden"
     >
-      <div className="mx-auto grid h-16 max-w-lg grid-cols-5 items-center px-1 pl-safe pr-safe sm:px-3">
+      <div className="fm-nav-gutter mx-auto grid h-16 max-w-lg grid-cols-5 items-center">
         {leftTabs.map((tab) => (
           <MobileNavItem key={tab.id} tab={tab} />
         ))}

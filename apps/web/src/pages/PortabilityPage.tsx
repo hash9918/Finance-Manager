@@ -621,6 +621,7 @@ export function PortabilityPage() {
                   <input
                     id="backup-passphrase"
                     type="password"
+                    autoComplete="off"
                     value={backupPassphrase}
                     onChange={(e) => setBackupPassphrase(e.target.value)}
                     placeholder="Leave blank for unencrypted JSON"
@@ -762,6 +763,8 @@ export function PortabilityPage() {
                 <div className="flex gap-2">
                   <input
                     type="password"
+                    autoComplete="off"
+                    aria-label="Enter backup passphrase"
                     placeholder="Enter backup passphrase"
                     value={decryptPassphrase}
                     onChange={(e) => setDecryptPassphrase(e.target.value)}

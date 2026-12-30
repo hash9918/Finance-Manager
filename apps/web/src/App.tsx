@@ -13,6 +13,7 @@ import { PrivacyProvider } from './contexts/PrivacyContext';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { useAuth } from './contexts/useAuth';
 import { useTheme } from './contexts/useTheme';
+import { useMobileKeyboardViewport } from './hooks/useMobileKeyboardViewport';
 import { processDueRecurringRules } from './hooks/useRecurringRules';
 import { LoginPage } from './pages/LoginPage';
 import { OverviewPage } from './pages/OverviewPage';
@@ -109,6 +110,8 @@ export function AppRoutes() {
 }
 
 export function App() {
+  useMobileKeyboardViewport();
+
   return (
     <MotionConfig reducedMotion="user">
       <QueryClientProvider client={queryClient}>

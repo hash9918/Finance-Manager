@@ -122,7 +122,7 @@ export function BudgetSheet({
     <AnimatePresence>
       {open && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
+          className="fm-sheet-viewport z-50 flex items-end justify-center sm:items-center sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="budget-sheet-title"
@@ -141,13 +141,13 @@ export function BudgetSheet({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 36, scale: 0.98 }}
             transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-            className="relative z-10 w-full max-w-md rounded-t-3xl border border-subtle bg-card p-6 pb-8 shadow-2xl sm:rounded-2xl sm:pb-6"
+            className="relative z-10 flex max-h-[calc(var(--vv-height,100dvh)-1rem)] w-full max-w-md flex-col overflow-hidden rounded-t-3xl border border-subtle bg-card shadow-2xl sm:rounded-2xl"
           >
-            <div className="mb-3 flex justify-center sm:hidden" aria-hidden="true">
-              <div className="h-1.5 w-10 rounded-full bg-white/15" />
+            <div className="flex justify-center pt-2.5 sm:hidden" aria-hidden="true">
+              <div className="h-1 w-9 rounded-full bg-muted/30" />
             </div>
 
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between px-6 pb-3 pt-3 sm:pt-5">
               <h2 id="budget-sheet-title" className="text-base font-semibold text-foreground">
                 {editingBudget ? 'Edit Budget' : 'Set Monthly Budget'}
               </h2>
@@ -155,13 +155,16 @@ export function BudgetSheet({
                 type="button"
                 onClick={onClose}
                 aria-label="Close budget dialog"
-                className="rounded-lg p-1.5 text-muted hover:bg-surface hover:text-foreground"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:bg-surface hover:text-foreground"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
 
-            <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+            <form
+              onSubmit={handleSubmit}
+              className="flex-1 space-y-4 overflow-y-auto overscroll-contain px-6 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] pt-2"
+            >
               <div>
                 <label htmlFor="budget-scope" className="block text-xs font-medium text-muted">
                   Applies To

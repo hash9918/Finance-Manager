@@ -80,7 +80,7 @@ export function InstallPromptBanner() {
 
   return (
     <>
-      <div className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] left-3 right-3 z-40 sm:left-auto sm:right-4 lg:bottom-5">
+      <div className="fm-install-banner fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] left-3 right-3 z-40 sm:left-auto sm:right-4 lg:bottom-5">
         <div className="flex items-center justify-between gap-2.5 rounded-2xl border border-subtle bg-card/95 px-3.5 py-2.5 shadow-lg backdrop-blur-md">
           <div className="flex min-w-0 items-center gap-2.5">
             <Smartphone className="h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
@@ -122,7 +122,7 @@ export function InstallPromptBanner() {
       <AnimatePresence>
         {iosSheetOpen && (
           <div
-            className="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4"
+            className="fm-sheet-viewport z-50 flex items-end justify-center p-0 sm:items-center sm:p-4"
             role="dialog"
             aria-modal="true"
             aria-labelledby="ios-install-title"

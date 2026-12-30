@@ -71,7 +71,7 @@ export function LoginPage() {
   };
 
   return (
-    <div className="relative flex min-h-dvh flex-col justify-center bg-canvas px-4 py-12 pt-safe pb-safe pl-safe pr-safe text-foreground">
+    <div className="fm-page-gutter relative flex min-h-dvh flex-col justify-center bg-canvas py-[calc(3rem+env(safe-area-inset-top,0px))] text-foreground">
       <div className="fixed right-[calc(1rem+env(safe-area-inset-right,0px))] top-[calc(1rem+env(safe-area-inset-top,0px))] z-20">
         <ThemeToggle />
       </div>

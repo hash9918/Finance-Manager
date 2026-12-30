@@ -54,7 +54,7 @@ export function AppShell({ children }: AppShellProps) {
       <div className="relative z-10 flex min-w-0 flex-1 flex-col">
         <MobileHeader onOpenSearch={() => setSearchOpen(true)} />
 
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-4 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] pl-safe pr-safe sm:px-6 sm:pt-5 lg:px-8 lg:pb-10 lg:pt-8">
+        <main className="fm-page-gutter mx-auto w-full max-w-6xl flex-1 pt-4 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] sm:pt-5 lg:pb-10 lg:pt-8">
           {children}
         </main>
 

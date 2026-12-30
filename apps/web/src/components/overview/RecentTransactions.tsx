@@ -113,14 +113,14 @@ export function RecentTransactions({
                 key={tx.id}
                 className="flex min-h-[48px] items-center justify-between gap-3 py-2"
               >
-                <div className="flex min-w-0 items-center gap-2.5">
+                <div className="flex min-w-0 flex-1 items-center gap-2.5">
                   <span
                     className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-white"
                     style={{ backgroundColor: catColor }}
                   >
                     <CategoryIcon name={cat?.icon ?? 'Tag'} className="h-3.5 w-3.5" />
                   </span>
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <p className="truncate text-[13px] font-medium text-foreground leading-tight">
                       {label}
                     </p>
@@ -139,7 +139,7 @@ export function RecentTransactions({
                   currency={currency}
                   type={tx.type}
                   showSign
-                  className="shrink-0 text-[13px] font-semibold"
+                  className="shrink-0 text-right text-[13px] font-semibold"
                 />
               </li>
             );

@@ -180,7 +180,7 @@ export function SearchFilterDrawer({ open, onClose }: SearchFilterDrawerProps) {
     <AnimatePresence>
       {open && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center sm:items-start sm:px-4 sm:pt-16"
+          className="fm-sheet-viewport z-50 flex items-end justify-center sm:items-start sm:px-4 sm:pt-16"
           role="dialog"
           aria-modal="true"
           aria-labelledby="search-drawer-title"
@@ -199,7 +199,7 @@ export function SearchFilterDrawer({ open, onClose }: SearchFilterDrawerProps) {
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.98, y: 16 }}
             transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-            className="relative z-10 flex max-h-[88dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl border border-subtle bg-card shadow-2xl sm:max-h-[82dvh] sm:rounded-2xl"
+            className="relative z-10 flex max-h-[calc(var(--vv-height,100dvh)-1rem)] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl border border-subtle bg-card shadow-2xl sm:max-h-[82dvh] sm:rounded-2xl"
           >
             {/* Mobile drag handle */}
             <div className="flex justify-center pt-2.5 sm:hidden" aria-hidden="true">
@@ -212,7 +212,8 @@ export function SearchFilterDrawer({ open, onClose }: SearchFilterDrawerProps) {
               <input
                 ref={inputRef}
                 id="search-drawer-title"
-                type="text"
+                type="search"
+                enterKeyHint="search"
                 value={rawSearch}
                 onChange={(e) => setRawSearch(e.target.value)}
                 placeholder="Search description or tags..."
@@ -314,7 +315,7 @@ export function SearchFilterDrawer({ open, onClose }: SearchFilterDrawerProps) {
             )}
 
             {/* Collapsible Filters */}
-            <div className="flex-1 overflow-y-auto">
+            <div className="flex-1 overflow-y-auto overscroll-contain">
               {showFilters && (
                 <div className="space-y-4 border-b border-subtle p-4">
                   {/* Date presets */}
