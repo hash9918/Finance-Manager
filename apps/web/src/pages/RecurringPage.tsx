@@ -188,8 +188,12 @@ export function RecurringPage() {
           <CalendarClock className="mx-auto h-8 w-8 text-indigo-400" aria-hidden="true" />
           <p className="mt-3 text-sm font-medium text-foreground">No recurring rules yet</p>
           <p className="mt-1 text-xs text-muted">
-            Open Quick Add (<kbd className="rounded border border-subtle px-1 font-mono">N</kbd>) and
-            switch to the <strong>Recurring</strong> tab to automate rent, SIPs, or salary.
+            Open Quick Add
+            <span className="hidden lg:inline">
+              {' '}
+              (<kbd className="rounded border border-subtle px-1 font-mono">N</kbd>)
+            </span>{' '}
+            and switch to the <strong>Recurring</strong> tab to automate rent, SIPs, or salary.
           </p>
         </div>
       ) : (

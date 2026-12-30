@@ -87,6 +87,8 @@ export function SearchFilterDrawer({ open, onClose }: SearchFilterDrawerProps) {
 
   useEffect(() => {
     if (!open) return;
+    setRawSearch('');
+    setDebouncedSearch('');
     const focusTimer = window.setTimeout(() => inputRef.current?.focus(), 40);
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();

@@ -40,6 +40,7 @@ export const ChangePasswordSchema = z.object({
     .string()
     .min(8, 'New password must be at least 8 characters')
     .max(128, 'New password must be at most 128 characters'),
+  logoutAllDevices: z.boolean().optional().default(false),
 });
 export type ChangePasswordInput = z.infer<typeof ChangePasswordSchema>;
 

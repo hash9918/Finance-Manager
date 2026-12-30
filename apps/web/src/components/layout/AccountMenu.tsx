@@ -1,5 +1,5 @@
 import { CURRENCY_CONFIG, type UserProfile } from '@finmanager/shared';
-import { Download, LogOut } from 'lucide-react';
+import { LogOut, Settings } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { UserAvatar } from '../ui/UserAvatar';
@@ -90,13 +90,13 @@ export function AccountMenu({
 
           <div className="mt-2 space-y-1">
             <Link
-              to="/portability"
+              to="/settings"
               role="menuitem"
               onClick={() => setOpen(false)}
               className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             >
-              <Download className="h-4 w-4 text-indigo-400" aria-hidden="true" />
-              <span>Export &amp; Backup</span>
+              <Settings className="h-4 w-4 text-indigo-400" aria-hidden="true" />
+              <span>Settings</span>
             </Link>
 
             <button

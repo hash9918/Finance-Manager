@@ -7,6 +7,7 @@ import { requireCsrfHeader } from '../middleware/csrf.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { createRequireAuth } from '../middleware/requireAuth.js';
 import { toUserProfile, UserModel } from '../models/User.js';
+import { RefreshTokenModel } from '../models/RefreshToken.js';
 import { seedDefaultCategoriesForUser } from '../services/categoryService.js';
 import {
   clearAuthCookies,
@@ -186,7 +187,15 @@ export function createAuthRouter(config: AuthRouterConfig): Router {
       user.passwordHash = await hashPassword(input.newPassword);
       await user.save();
 
-      res.status(200).json({ ok: true });
+      if (input.logoutAllDevices) {
+        await RefreshTokenModel.updateMany(
+          { userId: user._id, revokedAt: null },
+          { $set: { revokedAt: new Date() } },
+        );
+        clearAuthCookies(res, config.isProd, config.cookieSameSite, config.cookieSecure);
+      }
+
+      res.status(200).json({ ok: true, loggedOut: input.logoutAllDevices });
     } catch (err) {
       next(err);
     }
@@ -286,7 +295,15 @@ export function createAuthRouter(config: AuthRouterConfig): Router {
       user.passwordHash = await hashPassword(input.newPassword);
       await user.save();
 
-      res.status(200).json({ ok: true });
+      if (input.logoutAllDevices) {
+        await RefreshTokenModel.updateMany(
+          { userId: user._id, revokedAt: null },
+          { $set: { revokedAt: new Date() } },
+        );
+        clearAuthCookies(res, config.isProd, config.cookieSameSite, config.cookieSecure);
+      }
+
+      res.status(200).json({ ok: true, loggedOut: input.logoutAllDevices });
     } catch (err) {
       next(err);
     }

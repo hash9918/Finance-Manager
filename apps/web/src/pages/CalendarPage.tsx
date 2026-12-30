@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   CURRENCY_CONFIG,
+  formatMinorUnits,
   groupTransactionsByDate,
   summarizeMonthByDay,
   type Transaction,
@@ -18,6 +19,26 @@ import { useCategories } from '../hooks/useCategories';
 import { useDeleteTransaction, useTransactionsInRange } from '../hooks/useTransactions';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
+const MONTH_LABELS = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+] as const;
+
+function getBucketColorClass(ratio: number): string {
+  if (ratio >= 1.35) return 'border-t border-rose-400/60 bg-rose-500/25';
+  if (ratio >= 0.85) return 'border-t border-amber-400/55 bg-amber-500/25';
+  return 'border-t border-emerald-400/45 bg-emerald-500/20';
+}
 
 function currentMonthString(): string {
   const now = new Date();
@@ -62,10 +83,13 @@ export function CalendarPage() {
   const symbol = CURRENCY_CONFIG[currency].symbol;
 
   const [month, setMonth] = useState<string>(currentMonthString);
+  const [viewMode, setViewMode] = useState<'month' | 'year'>('month');
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
   const deleteTx = useDeleteTransaction();
   const ledgerRef = useRef<HTMLDivElement>(null);
+
+  const activeYear = Number(month.slice(0, 4)) || new Date().getFullYear();
 
   const handleDelete = async (id: string) => {
     try {
@@ -106,6 +130,64 @@ export function CalendarPage() {
   const { data: categories = [] } = useCategories();
   const { data: monthTransactions, isLoading } = useTransactionsInRange(fromIso, toIso);
 
+  const yearFromIso = `${activeYear - 1}-12-31T00:00:00.000Z`;
+  const yearToIso = `${activeYear + 1}-01-01T23:59:59.999Z`;
+  const { data: yearTransactions, isLoading: isYearLoading } = useTransactionsInRange(
+    yearFromIso,
+    yearToIso,
+  );
+
+  const yearSummary = useMemo(() => {
+    const prefix = `${activeYear}-`;
+    const months = Array.from({ length: 12 }, (_, idx) => {
+      const m = String(idx + 1).padStart(2, '0');
+      return {
+        monthKey: `${activeYear}-${m}`,
+        label: MONTH_LABELS[idx] ?? m,
+        incomeMinor: 0,
+        expenseMinor: 0,
+        count: 0,
+      };
+    });
+
+    let totalExpenseMinor = 0;
+    let totalIncomeMinor = 0;
+    let totalCount = 0;
+
+    for (const tx of yearTransactions ?? []) {
+      if (tx.deletedAt !== null || !tx.occurredAt.startsWith(prefix)) continue;
+      const monthIdx = Number(tx.occurredAt.slice(5, 7)) - 1;
+      const bucket = months[monthIdx];
+      if (!bucket) continue;
+
+      bucket.count += 1;
+      totalCount += 1;
+      if (tx.type === 'income') {
+        bucket.incomeMinor += tx.amountMinor;
+        totalIncomeMinor += tx.amountMinor;
+      } else {
+        bucket.expenseMinor += tx.amountMinor;
+        totalExpenseMinor += tx.amountMinor;
+      }
+    }
+
+    const activeExpenseMonths = months.filter((m) => m.expenseMinor > 0).length;
+    const avgMonthlyExpenseMinor =
+      activeExpenseMonths > 0 ? Math.round(totalExpenseMinor / activeExpenseMonths) : 0;
+
+    return {
+      months,
+      totalExpenseMinor,
+      totalIncomeMinor,
+      netMinor: totalIncomeMinor - totalExpenseMinor,
+      totalCount,
+      avgMonthlyExpenseMinor,
+    };
+  }, [yearTransactions, activeYear]);
+
+  const formatAmt = (minor: number) =>
+    privacyBlur ? `${symbol} ••••••` : formatMinorUnits(minor, currency);
+
   const categoryMap = useMemo(() => {
     const map = new Map<string, (typeof categories)[number]>();
     for (const c of categories) map.set(c.id, c);
@@ -117,12 +199,15 @@ export function CalendarPage() {
     [monthTransactions, month],
   );
 
-  const monthlyDailyAverageMinor = useMemo(() => {
+  const { monthlyTotalExpenseMinor, monthlyDailyAverageMinor } = useMemo(() => {
     const entries = Object.values(daySummary);
     const spendingDays = entries.filter((d) => d.expenseMinor > 0);
-    if (spendingDays.length === 0) return 0;
     const totalExpense = spendingDays.reduce((sum, d) => sum + d.expenseMinor, 0);
-    return Math.round(totalExpense / spendingDays.length);
+    return {
+      monthlyTotalExpenseMinor: totalExpense,
+      monthlyDailyAverageMinor:
+        spendingDays.length > 0 ? Math.round(totalExpense / spendingDays.length) : 0,
+    };
   }, [daySummary]);
 
   const groups = useMemo(() => {
@@ -154,7 +239,41 @@ export function CalendarPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div
+            role="tablist"
+            aria-label="Calendar view"
+            className="flex items-center gap-1 rounded-xl border border-subtle bg-card p-1"
+          >
+            {(['month', 'year'] as const).map((mode) => {
+              const active = viewMode === mode;
+              return (
+                <button
+                  key={mode}
+                  role="tab"
+                  type="button"
+                  aria-selected={active}
+                  onClick={() => {
+                    setViewMode(mode);
+                    setSelectedDate(null);
+                  }}
+                  className={`relative rounded-lg px-2.5 py-1 text-xs font-medium capitalize transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                    active ? 'text-foreground' : 'text-muted hover:text-foreground'
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="calendar-view-pill"
+                      transition={{ type: 'spring', stiffness: 450, damping: 34 }}
+                      className="absolute inset-0 rounded-lg border border-subtle bg-surface shadow-sm"
+                    />
+                  )}
+                  <span className="relative z-10">{mode}</span>
+                </button>
+              );
+            })}
+          </div>
+
           <button
             type="button"
             onClick={() => {
@@ -170,24 +289,24 @@ export function CalendarPage() {
             <button
               type="button"
               onClick={() => {
-                setMonth((m) => shiftMonth(m, -1));
+                setMonth((m) => shiftMonth(m, viewMode === 'year' ? -12 : -1));
                 setSelectedDate(null);
               }}
-              aria-label="Previous month"
+              aria-label={viewMode === 'year' ? 'Previous year' : 'Previous month'}
               className="rounded-lg p-1 text-muted hover:bg-surface hover:text-foreground"
             >
               <ChevronLeft className="h-4 w-4" aria-hidden="true" />
             </button>
             <span className="min-w-[116px] text-center text-xs font-medium text-foreground">
-              {formatMonthLabel(month)}
+              {viewMode === 'year' ? String(activeYear) : formatMonthLabel(month)}
             </span>
             <button
               type="button"
               onClick={() => {
-                setMonth((m) => shiftMonth(m, 1));
+                setMonth((m) => shiftMonth(m, viewMode === 'year' ? 12 : 1));
                 setSelectedDate(null);
               }}
-              aria-label="Next month"
+              aria-label={viewMode === 'year' ? 'Next year' : 'Next month'}
               className="rounded-lg p-1 text-muted hover:bg-surface hover:text-foreground"
             >
               <ChevronRight className="h-4 w-4" aria-hidden="true" />
@@ -196,17 +315,140 @@ export function CalendarPage() {
         </div>
       </div>
 
+      {viewMode === 'year' ? (
+        <div className="space-y-5">
+          {/* Year KPI summary */}
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div className="rounded-2xl border border-subtle bg-card p-4 shadow-sm dark:shadow-card-dark">
+              <p className="text-[11px] font-medium text-muted">{activeYear} Total Spending</p>
+              <p className="mt-1 font-mono text-lg font-semibold tabular-nums text-rose-400">
+                {formatAmt(yearSummary.totalExpenseMinor)}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-subtle bg-card p-4 shadow-sm dark:shadow-card-dark">
+              <p className="text-[11px] font-medium text-muted">{activeYear} Total Income</p>
+              <p className="mt-1 font-mono text-lg font-semibold tabular-nums text-emerald-400">
+                {formatAmt(yearSummary.totalIncomeMinor)}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-subtle bg-card p-4 shadow-sm dark:shadow-card-dark">
+              <p className="text-[11px] font-medium text-muted">Net Cashflow</p>
+              <p
+                className={`mt-1 font-mono text-lg font-semibold tabular-nums ${
+                  yearSummary.netMinor >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                }`}
+              >
+                {yearSummary.netMinor >= 0 ? '+' : ''}
+                {formatAmt(yearSummary.netMinor)}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-subtle bg-card p-4 shadow-sm dark:shadow-card-dark">
+              <p className="text-[11px] font-medium text-muted">Monthly Avg Spend</p>
+              <p className="mt-1 font-mono text-lg font-semibold tabular-nums text-foreground">
+                {formatAmt(yearSummary.avgMonthlyExpenseMinor)}
+              </p>
+              <p className="mt-0.5 text-[11px] text-muted">
+                {yearSummary.totalCount} transactions
+              </p>
+            </div>
+          </div>
+
+          {/* 12-month bucket grid */}
+          <div className="rounded-3xl border border-subtle bg-card/70 p-4 shadow-sm backdrop-blur-xl dark:shadow-card-dark sm:p-5">
+            {isYearLoading ? (
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                {Array.from({ length: 12 }).map((_, idx) => (
+                  <Skeleton key={idx} className="h-24 w-full rounded-2xl" />
+                ))}
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                {yearSummary.months.map((m) => {
+                  const ratio =
+                    yearSummary.avgMonthlyExpenseMinor > 0 && m.expenseMinor > 0
+                      ? m.expenseMinor / yearSummary.avgMonthlyExpenseMinor
+                      : 0;
+                  const fillPercent =
+                    m.expenseMinor > 0
+                      ? Math.min(100, Math.max(10, Math.round(ratio * 50)))
+                      : 0;
+                  const isCurrentSelectedMonth = m.monthKey === month;
+
+                  return (
+                    <button
+                      key={m.monthKey}
+                      type="button"
+                      onClick={() => {
+                        setMonth(m.monthKey);
+                        setViewMode('month');
+                        setSelectedDate(null);
+                      }}
+                      aria-label={`${m.label} ${activeYear}: spent ${formatCompactMinor(m.expenseMinor, symbol)}`}
+                      className={`relative flex h-24 flex-col justify-between overflow-hidden rounded-2xl border p-3.5 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                        isCurrentSelectedMonth
+                          ? 'border-indigo-500/70 bg-indigo-500/10'
+                          : 'border-subtle/70 bg-surface/35 hover:bg-surface/70'
+                      }`}
+                    >
+                      {fillPercent > 0 && (
+                        <motion.div
+                          aria-hidden="true"
+                          initial={{ height: 0 }}
+                          animate={{ height: `${fillPercent}%` }}
+                          transition={{ type: 'spring', stiffness: 260, damping: 28 }}
+                          className={`pointer-events-none absolute inset-x-0 bottom-0 ${getBucketColorClass(ratio)}`}
+                        />
+                      )}
+                      <div className="relative z-10 flex items-center justify-between">
+                        <span className="text-sm font-semibold text-foreground">{m.label}</span>
+                        <span className="text-[11px] text-muted">{m.count} tx</span>
+                      </div>
+                      <div className="relative z-10 space-y-0.5">
+                        <p className="font-mono text-xs font-semibold tabular-nums text-rose-400">
+                          {m.expenseMinor > 0
+                            ? privacyBlur
+                              ? `${symbol} ••••`
+                              : `-${formatCompactMinor(m.expenseMinor, symbol)}`
+                            : `${symbol}0`}
+                        </p>
+                        {m.incomeMinor > 0 && (
+                          <p className="font-mono text-[10px] tabular-nums text-emerald-400">
+                            {privacyBlur
+                              ? `${symbol} ••••`
+                              : `+${formatCompactMinor(m.incomeMinor, symbol)}`}
+                          </p>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      ) : (
+      <>
       {/* 7-column glassmorphic month grid */}
       <div className="rounded-3xl border border-subtle bg-card/70 p-4 shadow-sm backdrop-blur-xl dark:shadow-card-dark sm:p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-subtle/60 pb-2.5 text-[11px] text-muted">
-          <span className="font-mono tabular-nums">
-            Monthly Daily Avg:{' '}
-            <span className="font-semibold text-foreground">
-              {privacyBlur
-                ? `${symbol} ••••••`
-                : formatCompactMinor(monthlyDailyAverageMinor, symbol)}
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="font-mono tabular-nums">
+              Month Total:{' '}
+              <span className="font-semibold text-rose-400">
+                {privacyBlur
+                  ? `${symbol} ••••••`
+                  : formatCompactMinor(monthlyTotalExpenseMinor, symbol)}
+              </span>
             </span>
-          </span>
+            <span className="font-mono tabular-nums">
+              Monthly Daily Avg:{' '}
+              <span className="font-semibold text-foreground">
+                {privacyBlur
+                  ? `${symbol} ••••••`
+                  : formatCompactMinor(monthlyDailyAverageMinor, symbol)}
+              </span>
+            </span>
+          </div>
           <div className="flex items-center gap-3">
             <span className="inline-flex items-center gap-1">
               <span className="h-2.5 w-2.5 rounded-sm bg-emerald-500/35" />
@@ -255,12 +497,7 @@ export function CalendarPage() {
                 expenseMinor > 0
                   ? Math.min(100, Math.max(10, Math.round(ratio * 50)))
                   : 0;
-              const bucketColorClass =
-                ratio >= 1.35
-                  ? 'border-t border-rose-400/60 bg-rose-500/25'
-                  : ratio >= 0.85
-                    ? 'border-t border-amber-400/55 bg-amber-500/25'
-                    : 'border-t border-emerald-400/45 bg-emerald-500/20';
+              const bucketColorClass = getBucketColorClass(ratio);
 
               return (
                 <button
@@ -446,6 +683,8 @@ export function CalendarPage() {
           </div>
         )}
       </div>
+      </>
+      )}
 
       <QuickAddDrawer
         open={editingTx !== null}

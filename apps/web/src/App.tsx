@@ -98,7 +98,9 @@ export function AppRoutes() {
         <Route path="/budgets" element={<Navigate to="/manage?tab=budgets" replace />} />
         <Route path="/categories" element={<Navigate to="/manage?tab=categories" replace />} />
         <Route path="/recurring" element={<Navigate to="/manage?tab=recurring" replace />} />
-        <Route path="/portability" element={<LazyPortabilityPage />} />
+        <Route path="/settings" element={<LazyPortabilityPage />} />
+        <Route path="/account" element={<Navigate to="/settings" replace />} />
+        <Route path="/portability" element={<Navigate to="/settings?tab=portability" replace />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />

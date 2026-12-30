@@ -11,16 +11,24 @@ import {
   getPeriodDateRange,
   type AnalyticsPeriodPreset,
 } from '@finmanager/shared';
-import { Flame, X } from 'lucide-react';
+import {
+  ArrowDownRight,
+  ArrowUpRight,
+  Flame,
+  PiggyBank,
+  Sparkles,
+  TrendingUp,
+  Wallet,
+  X,
+} from 'lucide-react';
 import {
   Area,
   AreaChart,
   Bar,
-  BarChart,
   CartesianGrid,
   Cell,
+  ComposedChart,
   Line,
-  LineChart,
   Pie,
   PieChart,
   ReferenceLine,
@@ -45,12 +53,40 @@ const PERIOD_OPTIONS: Array<{ id: AnalyticsPeriodPreset; label: string }> = [
   { id: 'custom', label: 'Custom' },
 ];
 
+const VIBRANT_PALETTE = [
+  '#6366F1', // Indigo
+  '#EC4899', // Pink
+  '#10B981', // Emerald
+  '#F59E0B', // Amber
+  '#06B6D4', // Cyan
+  '#F43F5E', // Rose
+  '#14B8A6', // Teal
+  '#F97316', // Orange
+  '#3B82F6', // Blue
+  '#8B5CF6', // Violet
+] as const;
+
+const PIE_GRADIENTS: Array<[string, string]> = [
+  ['#F43F5E', '#FB7185'], // Rose
+  ['#06B6D4', '#22D3EE'], // Cyan
+  ['#F59E0B', '#FBBF24'], // Amber
+  ['#10B981', '#34D399'], // Emerald
+  ['#EC4899', '#F472B6'], // Pink
+  ['#3B82F6', '#60A5FA'], // Blue
+  ['#F97316', '#FB923C'], // Orange
+  ['#14B8A6', '#2DD4BF'], // Teal
+  ['#6366F1', '#818CF8'], // Indigo
+  ['#8B5CF6', '#A78BFA'], // Violet
+];
+
 function formatCompactAxis(minor: number, symbol: string): string {
-  const major = minor / 100;
-  if (major >= 1e7) return `${symbol}${(major / 1e7).toFixed(1)}Cr`;
-  if (major >= 1e5) return `${symbol}${(major / 1e5).toFixed(1)}L`;
-  if (major >= 1e3) return `${symbol}${(major / 1e3).toFixed(0)}k`;
-  return `${symbol}${Math.round(major)}`;
+  const abs = Math.abs(minor);
+  const sign = minor < 0 ? '-' : '';
+  const major = abs / 100;
+  if (major >= 1e7) return `${sign}${symbol}${(major / 1e7).toFixed(1)}Cr`;
+  if (major >= 1e5) return `${sign}${symbol}${(major / 1e5).toFixed(1)}L`;
+  if (major >= 1e3) return `${sign}${symbol}${(major / 1e3).toFixed(0)}k`;
+  return `${sign}${symbol}${Math.round(major)}`;
 }
 
 export function AnalyticsPage() {
@@ -100,29 +136,69 @@ export function AnalyticsPage() {
     [allTransactions, bounds],
   );
 
+  const cashflowWithNet = useMemo(
+    () =>
+      cashflow.map((row) => ({
+        ...row,
+        netMinor: row.incomeMinor - row.expenseMinor,
+      })),
+    [cashflow],
+  );
+
+  const periodTotals = useMemo(() => {
+    let totalIncomeMinor = 0;
+    let totalExpenseMinor = 0;
+    for (const row of cashflow) {
+      totalIncomeMinor += row.incomeMinor;
+      totalExpenseMinor += row.expenseMinor;
+    }
+    const netMinor = totalIncomeMinor - totalExpenseMinor;
+    const savingsRate =
+      totalIncomeMinor > 0 ? Math.round((netMinor / totalIncomeMinor) * 100) : 0;
+    return { totalIncomeMinor, totalExpenseMinor, netMinor, savingsRate };
+  }, [cashflow]);
+
   const referenceYear = Number(bounds.toDate.slice(0, 4)) || new Date().getFullYear();
   const yoy = useMemo(
     () => aggregateYearOverYear(allTransactions, referenceYear, 'Asia/Kolkata'),
     [allTransactions, referenceYear],
   );
 
+  const yoyDeltaPercent = useMemo(() => {
+    let curr = 0;
+    let prev = 0;
+    for (const row of yoy) {
+      curr += row.currentYearMinor;
+      prev += row.previousYearMinor;
+    }
+    if (prev <= 0) return null;
+    return Math.round(((curr - prev) / prev) * 100);
+  }, [yoy]);
+
   const velocity = useMemo(
     () => aggregateDailyVelocity(allTransactions, bounds, 'Asia/Kolkata'),
     [allTransactions, bounds],
   );
 
-  const donutData = useMemo(
-    () =>
-      breakdown.items.map((item) => {
-        const cat = categoryMap.get(item.categoryId);
-        return {
-          ...item,
-          name: cat?.name ?? 'Category',
-          color: cat?.color ?? '#6366F1',
-        };
-      }),
-    [breakdown.items, categoryMap],
-  );
+  const donutData = useMemo(() => {
+    const usedColors = new Set<string>();
+    return breakdown.items.map((item, idx) => {
+      const cat = categoryMap.get(item.categoryId);
+      const gradPair = PIE_GRADIENTS[idx % PIE_GRADIENTS.length] ?? ['#6366F1', '#818CF8'];
+      // Prefer category color only if it hasn't already been used by an earlier slice;
+      // otherwise assign a distinct vibrant color so the pie chart never collapses to one shade.
+      const rawCatColor = cat?.color?.toUpperCase();
+      const color =
+        rawCatColor && !usedColors.has(rawCatColor) ? cat!.color : gradPair[0];
+      usedColors.add(color.toUpperCase());
+      return {
+        ...item,
+        name: cat?.name ?? 'Category',
+        color,
+        gradEnd: rawCatColor === color.toUpperCase() ? color : gradPair[1],
+      };
+    });
+  }, [breakdown.items, categoryMap]);
 
   const filteredCategoryTxs = useMemo(() => {
     if (!selectedCategoryId) return [];
@@ -171,7 +247,7 @@ export function AnalyticsPage() {
 
     return {
       category: cat,
-      color: cat?.color ?? '#6366F1',
+      color: breakdownItem?.color ?? cat?.color ?? '#6366F1',
       name: cat?.name ?? 'Category',
       percentage: breakdownItem?.percentage ?? 0,
       totalMinor,
@@ -185,6 +261,8 @@ export function AnalyticsPage() {
 
   const formatAmt = (minor: number) =>
     privacyBlur ? `${symbol} ••••••` : formatMinorUnits(minor, currency);
+
+  const maxPeakMinor = velocity.topPeakDays[0]?.expenseMinor ?? 0;
 
   return (
     <section aria-labelledby="analytics-heading" className="space-y-6">
@@ -266,17 +344,91 @@ export function AnalyticsPage() {
         </div>
       ) : (
         <>
-          {/* Row 1: Category Donut + Monthly Income vs Expense */}
+          {/* Hero KPI Strip */}
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div className="relative overflow-hidden rounded-2xl border border-rose-500/20 bg-gradient-to-br from-rose-500/10 via-card to-card p-4 shadow-sm dark:shadow-card-dark">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-medium text-muted">Total Spent</p>
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-rose-500/15 text-rose-400">
+                  <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+                </span>
+              </div>
+              <p className="mt-2 font-mono text-lg font-semibold tabular-nums text-rose-400 sm:text-xl">
+                {formatAmt(periodTotals.totalExpenseMinor)}
+              </p>
+              <p className="mt-0.5 text-[11px] text-muted">
+                {donutData.length} active {donutData.length === 1 ? 'category' : 'categories'}
+              </p>
+            </div>
+
+            <div className="relative overflow-hidden rounded-2xl border border-emerald-500/20 bg-gradient-to-br from-emerald-500/10 via-card to-card p-4 shadow-sm dark:shadow-card-dark">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-medium text-muted">Total Income</p>
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-400">
+                  <ArrowDownRight className="h-4 w-4" aria-hidden="true" />
+                </span>
+              </div>
+              <p className="mt-2 font-mono text-lg font-semibold tabular-nums text-emerald-400 sm:text-xl">
+                {formatAmt(periodTotals.totalIncomeMinor)}
+              </p>
+              <p className="mt-0.5 text-[11px] text-muted">
+                {cashflow.length} {cashflow.length === 1 ? 'month' : 'months'} tracked
+              </p>
+            </div>
+
+            <div className="relative overflow-hidden rounded-2xl border border-indigo-500/20 bg-gradient-to-br from-indigo-500/12 via-violet-500/5 to-card p-4 shadow-sm dark:shadow-card-dark">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-medium text-muted">Net Savings</p>
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-500/15 text-indigo-400">
+                  <PiggyBank className="h-4 w-4" aria-hidden="true" />
+                </span>
+              </div>
+              <p
+                className={`mt-2 font-mono text-lg font-semibold tabular-nums sm:text-xl ${
+                  periodTotals.netMinor >= 0 ? 'text-indigo-400' : 'text-rose-400'
+                }`}
+              >
+                {periodTotals.netMinor >= 0 ? '+' : ''}
+                {formatAmt(periodTotals.netMinor)}
+              </p>
+              <p className="mt-0.5 text-[11px] text-muted">
+                Savings rate:{' '}
+                <span className="font-mono font-medium text-foreground">
+                  {periodTotals.savingsRate}%
+                </span>
+              </p>
+            </div>
+
+            <div className="relative overflow-hidden rounded-2xl border border-amber-500/20 bg-gradient-to-br from-amber-500/10 via-card to-card p-4 shadow-sm dark:shadow-card-dark">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-medium text-muted">Daily Avg Spend</p>
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-500/15 text-amber-400">
+                  <Wallet className="h-4 w-4" aria-hidden="true" />
+                </span>
+              </div>
+              <p className="mt-2 font-mono text-lg font-semibold tabular-nums text-amber-400 sm:text-xl">
+                {formatAmt(velocity.averageDailyMinor)}
+              </p>
+              <p className="mt-0.5 truncate text-[11px] text-muted">
+                {donutData[0] ? `Top: ${donutData[0].name} (${donutData[0].percentage}%)` : 'No spend yet'}
+              </p>
+            </div>
+          </div>
+
+          {/* Row 1: Category Breakdown (Donut + Colorful Ranked Bars) & Income vs Expense + Net */}
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            {/* Category Donut */}
+            {/* Category Breakdown */}
             <div className="rounded-2xl border border-subtle bg-card p-5 shadow-sm dark:shadow-card-dark">
               <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-foreground">Category Breakdown</h2>
+                <div>
+                  <h2 className="text-sm font-semibold text-foreground">Category Breakdown</h2>
+                  <p className="text-[11px] text-muted">Tap any category for a detailed overview</p>
+                </div>
                 {selectedCategoryId && (
                   <button
                     type="button"
                     onClick={() => setSelectedCategoryId(null)}
-                    className="inline-flex items-center gap-1 rounded-full bg-surface px-2 py-0.5 text-[11px] text-muted hover:text-foreground"
+                    className="inline-flex items-center gap-1 rounded-full bg-surface px-2.5 py-1 text-[11px] text-muted hover:text-foreground"
                   >
                     <X className="h-3 w-3" aria-hidden="true" />
                     Clear
@@ -289,19 +441,35 @@ export function AnalyticsPage() {
                   No expenses recorded for this period.
                 </div>
               ) : (
-                <div className="mt-4 grid grid-cols-1 items-center gap-4 sm:grid-cols-2">
-                  <div className="relative h-56">
+                <div className="mt-4 grid grid-cols-1 items-center gap-5 sm:grid-cols-5">
+                  <div className="relative h-56 sm:col-span-2">
                     <ResponsiveContainer width="100%" height="100%">
                       <PieChart>
+                        <defs>
+                          {donutData.map((item, idx) => (
+                            <linearGradient
+                              key={`pie-grad-${item.categoryId}`}
+                              id={`pieSliceGrad-${idx}`}
+                              x1="0"
+                              y1="0"
+                              x2="1"
+                              y2="1"
+                            >
+                              <stop offset="0%" stopColor={item.color} stopOpacity={1} />
+                              <stop offset="100%" stopColor={item.gradEnd} stopOpacity={0.85} />
+                            </linearGradient>
+                          ))}
+                        </defs>
                         <Pie
                           data={donutData}
                           dataKey="amountMinor"
                           nameKey="name"
-                          innerRadius={56}
-                          outerRadius={84}
+                          innerRadius={52}
+                          outerRadius={82}
                           paddingAngle={3}
                           cornerRadius={8}
-                          stroke="none"
+                          stroke="rgba(9,9,11,0.22)"
+                          strokeWidth={1.5}
                           onClick={(_data, index) => {
                             const clickedId = donutData[index]?.categoryId;
                             if (!clickedId) return;
@@ -311,14 +479,14 @@ export function AnalyticsPage() {
                           }}
                           className="cursor-pointer outline-none"
                         >
-                          {donutData.map((item) => (
+                          {donutData.map((item, idx) => (
                             <Cell
                               key={item.categoryId}
-                              fill={item.color}
+                              fill={`url(#pieSliceGrad-${idx})`}
                               opacity={
                                 selectedCategoryId === null || selectedCategoryId === item.categoryId
                                   ? 1
-                                  : 0.35
+                                  : 0.3
                               }
                             />
                           ))}
@@ -337,9 +505,11 @@ export function AnalyticsPage() {
                     </div>
                   </div>
 
-                  <ul className="max-h-56 space-y-1.5 overflow-y-auto pr-1">
+                  {/* Ranked colorful share bars */}
+                  <ul className="max-h-60 space-y-2 overflow-y-auto pr-1 sm:col-span-3">
                     {donutData.map((item) => {
                       const active = selectedCategoryId === item.categoryId;
+                      const cat = categoryMap.get(item.categoryId);
                       return (
                         <li key={item.categoryId}>
                           <button
@@ -349,20 +519,42 @@ export function AnalyticsPage() {
                                 prev === item.categoryId ? null : item.categoryId,
                               )
                             }
-                            className={`flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1 text-left text-xs transition-colors ${
-                              active ? 'bg-surface text-foreground' : 'hover:bg-surface/60'
+                            className={`w-full rounded-xl border p-2 text-left transition-colors ${
+                              active
+                                ? 'border-indigo-500/50 bg-surface'
+                                : 'border-transparent bg-surface/35 hover:bg-surface/70'
                             }`}
                           >
-                            <span className="flex min-w-0 items-center gap-2">
-                              <span
-                                className="h-2.5 w-2.5 shrink-0 rounded-full"
-                                style={{ backgroundColor: item.color }}
+                            <div className="flex items-center justify-between gap-2 text-xs">
+                              <span className="flex min-w-0 items-center gap-2">
+                                <span
+                                  className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-white"
+                                  style={{ backgroundColor: item.color }}
+                                >
+                                  <CategoryIcon name={cat?.icon ?? 'Tag'} className="h-3 w-3" />
+                                </span>
+                                <span className="truncate font-medium text-foreground">
+                                  {item.name}
+                                </span>
+                              </span>
+                              <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted">
+                                <span className="font-semibold text-foreground">
+                                  {privacyBlur
+                                    ? `${symbol} ••••`
+                                    : formatCompactAxis(item.amountMinor, symbol)}
+                                </span>{' '}
+                                · {item.percentage}%
+                              </span>
+                            </div>
+                            <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-card">
+                              <div
+                                className="h-full rounded-full transition-all duration-300"
+                                style={{
+                                  width: `${Math.max(4, item.percentage)}%`,
+                                  backgroundColor: item.color,
+                                }}
                               />
-                              <span className="truncate text-foreground">{item.name}</span>
-                            </span>
-                            <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted">
-                              {item.percentage}%
-                            </span>
+                            </div>
                           </button>
                         </li>
                       );
@@ -370,31 +562,65 @@ export function AnalyticsPage() {
                   </ul>
                 </div>
               )}
-
-              {selectedCategoryId && (
-                <p className="mt-3 text-center text-[11px] text-muted">
-                  Showing detailed overview for{' '}
-                  <span className="font-medium text-foreground">
-                    {categoryOverview?.name ?? 'selected category'}
-                  </span>{' '}
-                  below.
-                </p>
-              )}
             </div>
 
-            {/* Monthly Income vs Expense Grouped Bar Chart */}
+            {/* Income vs Expense + Net Cashflow Composed Chart */}
             <div className="rounded-2xl border border-subtle bg-card p-5 shadow-sm dark:shadow-card-dark">
-              <h2 className="text-sm font-semibold text-foreground">Income vs Expense</h2>
-              {cashflow.length === 0 ? (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-semibold text-foreground">
+                    Income, Expense &amp; Net Flow
+                  </h2>
+                  <p className="text-[11px] text-muted">Monthly cashflow with net trendline</p>
+                </div>
+                <div className="flex items-center gap-3 text-[11px] text-muted">
+                  <span className="inline-flex items-center gap-1">
+                    <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                    Income
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="h-2 w-2 rounded-full bg-rose-400" />
+                    Expense
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="h-2 w-2 rounded-full bg-cyan-400" />
+                    Net
+                  </span>
+                </div>
+              </div>
+
+              {cashflowWithNet.length === 0 ? (
                 <div className="flex h-64 items-center justify-center text-xs text-muted">
                   No data for this period.
                 </div>
               ) : (
                 <div className="mt-4 h-64">
                   <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={cashflow} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.15)" vertical={false} />
-                      <XAxis dataKey="monthKey" tick={{ fontSize: 11, fill: '#94A3B8' }} axisLine={false} tickLine={false} />
+                    <ComposedChart
+                      data={cashflowWithNet}
+                      margin={{ top: 10, right: 8, left: -12, bottom: 0 }}
+                    >
+                      <defs>
+                        <linearGradient id="incomeBarGrad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#34D399" stopOpacity={0.95} />
+                          <stop offset="100%" stopColor="#059669" stopOpacity={0.75} />
+                        </linearGradient>
+                        <linearGradient id="expenseBarGrad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#FB7185" stopOpacity={0.95} />
+                          <stop offset="100%" stopColor="#E11D48" stopOpacity={0.75} />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid
+                        strokeDasharray="3 3"
+                        stroke="rgba(148,163,184,0.15)"
+                        vertical={false}
+                      />
+                      <XAxis
+                        dataKey="monthKey"
+                        tick={{ fontSize: 11, fill: '#94A3B8' }}
+                        axisLine={false}
+                        tickLine={false}
+                      />
                       <YAxis
                         tickFormatter={(v: number) =>
                           privacyBlur ? '••' : formatCompactAxis(v, symbol)
@@ -407,9 +633,30 @@ export function AnalyticsPage() {
                         content={<ChartTooltip currency={currency} />}
                         cursor={{ fill: 'rgba(148, 163, 184, 0.08)', radius: 6 }}
                       />
-                      <Bar dataKey="incomeMinor" name="Income" fill="#10B981" radius={[6, 6, 0, 0]} maxBarSize={28} />
-                      <Bar dataKey="expenseMinor" name="Expense" fill="#F43F5E" radius={[6, 6, 0, 0]} maxBarSize={28} />
-                    </BarChart>
+                      <ReferenceLine y={0} stroke="rgba(148,163,184,0.3)" />
+                      <Bar
+                        dataKey="incomeMinor"
+                        name="Income"
+                        fill="url(#incomeBarGrad)"
+                        radius={[6, 6, 0, 0]}
+                        maxBarSize={26}
+                      />
+                      <Bar
+                        dataKey="expenseMinor"
+                        name="Expense"
+                        fill="url(#expenseBarGrad)"
+                        radius={[6, 6, 0, 0]}
+                        maxBarSize={26}
+                      />
+                      <Line
+                        type="monotone"
+                        dataKey="netMinor"
+                        name="Net"
+                        stroke="#22D3EE"
+                        strokeWidth={2.5}
+                        dot={{ r: 3.5, fill: '#22D3EE', stroke: '#09090B', strokeWidth: 1.5 }}
+                      />
+                    </ComposedChart>
                   </ResponsiveContainer>
                 </div>
               )}
@@ -425,6 +672,9 @@ export function AnalyticsPage() {
               transition={{ type: 'spring', stiffness: 360, damping: 30 }}
               aria-label={`${categoryOverview.name} detailed overview`}
               className="rounded-2xl border border-subtle bg-card p-5 shadow-sm dark:shadow-card-dark space-y-5"
+              style={{
+                borderColor: `${categoryOverview.color}40`,
+              }}
             >
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-subtle pb-4">
                 <div className="flex items-center gap-3">
@@ -442,7 +692,13 @@ export function AnalyticsPage() {
                       <h2 className="text-base font-semibold text-foreground">
                         {categoryOverview.name} Overview
                       </h2>
-                      <span className="rounded-full border border-subtle bg-surface px-2 py-0.5 font-mono text-[11px] font-medium text-muted">
+                      <span
+                        className="rounded-full px-2.5 py-0.5 font-mono text-[11px] font-semibold"
+                        style={{
+                          backgroundColor: `${categoryOverview.color}20`,
+                          color: categoryOverview.color,
+                        }}
+                      >
                         {categoryOverview.percentage}% of spend
                       </span>
                     </div>
@@ -529,7 +785,7 @@ export function AnalyticsPage() {
                         >
                           <defs>
                             <linearGradient id="catTrendGradient" x1="0" y1="0" x2="0" y2="1">
-                              <stop offset="5%" stopColor={categoryOverview.color} stopOpacity={0.45} />
+                              <stop offset="5%" stopColor={categoryOverview.color} stopOpacity={0.5} />
                               <stop offset="95%" stopColor={categoryOverview.color} stopOpacity={0} />
                             </linearGradient>
                           </defs>
@@ -559,7 +815,7 @@ export function AnalyticsPage() {
                             dataKey="expenseMinor"
                             name={categoryOverview.name}
                             stroke={categoryOverview.color}
-                            strokeWidth={2}
+                            strokeWidth={2.5}
                             fill="url(#catTrendGradient)"
                           />
                         </AreaChart>
@@ -574,11 +830,14 @@ export function AnalyticsPage() {
                     <p className="text-xs text-muted">No payment mode data.</p>
                   ) : (
                     <ul className="space-y-2.5">
-                      {categoryOverview.paymentModes.map((pm) => {
+                      {categoryOverview.paymentModes.map((pm, idx) => {
                         const pct =
                           categoryOverview.totalMinor > 0
                             ? Math.round((pm.amountMinor / categoryOverview.totalMinor) * 100)
                             : 0;
+                        const barColor =
+                          VIBRANT_PALETTE[(idx + 2) % VIBRANT_PALETTE.length] ??
+                          categoryOverview.color;
                         return (
                           <li key={pm.mode} className="space-y-1">
                             <div className="flex items-center justify-between text-xs">
@@ -594,7 +853,7 @@ export function AnalyticsPage() {
                                 className="h-full rounded-full"
                                 style={{
                                   width: `${pct}%`,
-                                  backgroundColor: categoryOverview.color,
+                                  backgroundColor: barColor,
                                 }}
                               />
                             </div>
@@ -639,12 +898,15 @@ export function AnalyticsPage() {
             </motion.div>
           )}
 
-          {/* Row 2: Daily Spending Velocity + Top 3 Peak Days */}
+          {/* Row 2: Aurora Multi-Color Spending Velocity + Top 3 Peak Days */}
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
             <div className="rounded-2xl border border-subtle bg-card p-5 shadow-sm dark:shadow-card-dark lg:col-span-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-sm font-semibold text-foreground">Daily Spending Velocity</h2>
-                <span className="font-mono text-xs tabular-nums text-muted">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="h-4 w-4 text-cyan-400" aria-hidden="true" />
+                  <h2 className="text-sm font-semibold text-foreground">Daily Spending Velocity</h2>
+                </div>
+                <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 font-mono text-[11px] tabular-nums text-amber-400">
                   Avg/day: {formatAmt(velocity.averageDailyMinor)}
                 </span>
               </div>
@@ -661,12 +923,22 @@ export function AnalyticsPage() {
                       margin={{ top: 10, right: 10, left: -12, bottom: 0 }}
                     >
                       <defs>
-                        <linearGradient id="velocityGradient" x1="0" y1="0" x2="0" y2="1">
+                        <linearGradient id="velocityStrokeGrad" x1="0" y1="0" x2="1" y2="0">
+                          <stop offset="0%" stopColor="#06B6D4" />
+                          <stop offset="50%" stopColor="#6366F1" />
+                          <stop offset="100%" stopColor="#EC4899" />
+                        </linearGradient>
+                        <linearGradient id="velocityFillGrad" x1="0" y1="0" x2="0" y2="1">
                           <stop offset="5%" stopColor="#6366F1" stopOpacity={0.45} />
-                          <stop offset="95%" stopColor="#6366F1" stopOpacity={0} />
+                          <stop offset="55%" stopColor="#EC4899" stopOpacity={0.2} />
+                          <stop offset="95%" stopColor="#06B6D4" stopOpacity={0} />
                         </linearGradient>
                       </defs>
-                      <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.15)" vertical={false} />
+                      <CartesianGrid
+                        strokeDasharray="3 3"
+                        stroke="rgba(148,163,184,0.15)"
+                        vertical={false}
+                      />
                       <XAxis
                         dataKey="dateKey"
                         tickFormatter={(d: string) => d.slice(5)}
@@ -699,11 +971,20 @@ export function AnalyticsPage() {
                         type="monotone"
                         dataKey="expenseMinor"
                         name="Daily Spend"
-                        stroke="#6366F1"
-                        strokeWidth={2}
-                        fill="url(#velocityGradient)"
-                        dot={(dotProps: { cx?: number; cy?: number; payload?: { isPeak?: boolean }; index?: number }) => {
-                          if (!dotProps.payload?.isPeak || dotProps.cx === undefined || dotProps.cy === undefined) {
+                        stroke="url(#velocityStrokeGrad)"
+                        strokeWidth={2.5}
+                        fill="url(#velocityFillGrad)"
+                        dot={(dotProps: {
+                          cx?: number;
+                          cy?: number;
+                          payload?: { isPeak?: boolean };
+                          index?: number;
+                        }) => {
+                          if (
+                            !dotProps.payload?.isPeak ||
+                            dotProps.cx === undefined ||
+                            dotProps.cy === undefined
+                          ) {
                             return <g key={`dot-${dotProps.index ?? 0}`} />;
                           }
                           return (
@@ -734,38 +1015,93 @@ export function AnalyticsPage() {
               {velocity.topPeakDays.length === 0 ? (
                 <p className="mt-6 text-center text-xs text-muted">No peak days yet.</p>
               ) : (
-                <ul className="mt-4 space-y-2.5">
-                  {velocity.topPeakDays.map((day, idx) => (
-                    <li
-                      key={day.dateKey}
-                      className="flex items-center justify-between rounded-xl border border-subtle bg-surface/50 px-3.5 py-2.5"
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-rose-500/15 font-mono text-[11px] font-bold text-rose-400">
-                          {idx + 1}
-                        </span>
-                        <span className="font-mono text-xs text-foreground">{day.dateKey}</span>
-                      </div>
-                      <span className="font-mono text-xs font-semibold tabular-nums text-expense">
-                        {formatAmt(day.expenseMinor)}
-                      </span>
-                    </li>
-                  ))}
+                <ul className="mt-4 space-y-3">
+                  {velocity.topPeakDays.map((day, idx) => {
+                    const pct =
+                      maxPeakMinor > 0 ? Math.round((day.expenseMinor / maxPeakMinor) * 100) : 0;
+                    const badgeClasses = [
+                      'bg-amber-500/20 text-amber-400',
+                      'bg-rose-500/20 text-rose-400',
+                      'bg-violet-500/20 text-violet-400',
+                    ][idx] ?? 'bg-indigo-500/20 text-indigo-400';
+                    const barColors = ['#F59E0B', '#F43F5E', '#8B5CF6'];
+                    return (
+                      <li
+                        key={day.dateKey}
+                        className="rounded-xl border border-subtle bg-surface/40 p-3 space-y-2"
+                      >
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-2.5">
+                            <span
+                              className={`flex h-6 w-6 items-center justify-center rounded-full font-mono text-[11px] font-bold ${badgeClasses}`}
+                            >
+                              {idx + 1}
+                            </span>
+                            <span className="font-mono text-xs text-foreground">{day.dateKey}</span>
+                          </div>
+                          <span className="font-mono text-xs font-semibold tabular-nums text-expense">
+                            {formatAmt(day.expenseMinor)}
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-card">
+                          <div
+                            className="h-full rounded-full"
+                            style={{
+                              width: `${pct}%`,
+                              backgroundColor: barColors[idx] ?? '#6366F1',
+                            }}
+                          />
+                        </div>
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
             </div>
           </div>
 
-          {/* Row 3: Year-over-Year Line Chart */}
+          {/* Row 3: Year-over-Year Comparison */}
           <div className="rounded-2xl border border-subtle bg-card p-5 shadow-sm dark:shadow-card-dark">
-            <h2 className="text-sm font-semibold text-foreground">
-              Year-over-Year Spending ({referenceYear} vs {referenceYear - 1})
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <TrendingUp className="h-4 w-4 text-indigo-400" aria-hidden="true" />
+                <h2 className="text-sm font-semibold text-foreground">
+                  Year-over-Year Spending ({referenceYear} vs {referenceYear - 1})
+                </h2>
+              </div>
+              {yoyDeltaPercent !== null && (
+                <span
+                  className={`rounded-full px-2.5 py-0.5 font-mono text-[11px] font-semibold ${
+                    yoyDeltaPercent <= 0
+                      ? 'bg-emerald-500/15 text-emerald-400'
+                      : 'bg-rose-500/15 text-rose-400'
+                  }`}
+                >
+                  {yoyDeltaPercent > 0 ? `+${yoyDeltaPercent}%` : `${yoyDeltaPercent}%`} vs{' '}
+                  {referenceYear - 1}
+                </span>
+              )}
+            </div>
             <div className="mt-4 h-60">
               <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={yoy} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.15)" vertical={false} />
-                  <XAxis dataKey="monthLabel" tick={{ fontSize: 11, fill: '#94A3B8' }} axisLine={false} tickLine={false} />
+                <ComposedChart data={yoy} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="yoyCurrentFill" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#8B5CF6" stopOpacity={0.38} />
+                      <stop offset="95%" stopColor="#06B6D4" stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    stroke="rgba(148,163,184,0.15)"
+                    vertical={false}
+                  />
+                  <XAxis
+                    dataKey="monthLabel"
+                    tick={{ fontSize: 11, fill: '#94A3B8' }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
                   <YAxis
                     tickFormatter={(v: number) =>
                       privacyBlur ? '••' : formatCompactAxis(v, symbol)
@@ -782,13 +1118,14 @@ export function AnalyticsPage() {
                       strokeDasharray: '4 4',
                     }}
                   />
-                  <Line
+                  <Area
                     type="monotone"
                     dataKey="currentYearMinor"
                     name={String(referenceYear)}
-                    stroke="#6366F1"
+                    stroke="#8B5CF6"
                     strokeWidth={2.5}
-                    dot={{ r: 3 }}
+                    fill="url(#yoyCurrentFill)"
+                    dot={{ r: 3, fill: '#22D3EE', stroke: '#09090B', strokeWidth: 1 }}
                   />
                   <Line
                     type="monotone"
@@ -799,7 +1136,7 @@ export function AnalyticsPage() {
                     strokeDasharray="4 4"
                     dot={false}
                   />
-                </LineChart>
+                </ComposedChart>
               </ResponsiveContainer>
             </div>
           </div>

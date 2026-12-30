@@ -1,11 +1,15 @@
 import { CURRENCY_CONFIG } from '@finmanager/shared';
-import { LogOut } from 'lucide-react';
+import { LogOut, Search } from 'lucide-react';
 import { useAuth } from '../../contexts/useAuth';
 import { StatusPill } from '../ui/StatusPill';
 import { ThemeToggle } from '../ui/ThemeToggle';
 import { AccountMenu } from './AccountMenu';
 
-export function MobileHeader() {
+interface MobileHeaderProps {
+  onOpenSearch: () => void;
+}
+
+export function MobileHeader({ onOpenSearch }: MobileHeaderProps) {
   const { user, logout } = useAuth();
   const currencyCode = user?.defaultCurrency ?? 'INR';
   const currencySymbol = CURRENCY_CONFIG[currencyCode].symbol;
@@ -35,6 +39,15 @@ export function MobileHeader() {
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onOpenSearch}
+            aria-label="Search transactions"
+            title="Search transactions"
+            className="inline-flex items-center justify-center rounded-xl border border-subtle bg-surface/80 p-2 text-muted transition-colors hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+          >
+            <Search className="h-4 w-4" aria-hidden="true" />
+          </button>
           <StatusPill />
           <ThemeToggle />
           {user && (

@@ -91,9 +91,13 @@ export function OverviewPage() {
           Overview
         </h1>
         <p className="mt-1 text-sm text-muted">
-          Press{' '}
-          <kbd className="rounded border border-subtle px-1 font-mono text-[11px]">N</kbd> or
-          tap <span className="font-semibold">+</span> to add a transaction.
+          <span className="hidden lg:inline">
+            Press{' '}
+            <kbd className="rounded border border-subtle px-1 font-mono text-[11px]">N</kbd> or
+            click{' '}
+          </span>
+          <span className="lg:hidden">Tap </span>
+          <span className="font-semibold">+</span> to add a transaction.
         </p>
       </div>
 

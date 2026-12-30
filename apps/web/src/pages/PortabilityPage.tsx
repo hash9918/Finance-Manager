@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react';
+import { motion } from 'framer-motion';
+import { useSearchParams } from 'react-router-dom';
 import {
   BACKUP_SCHEMA_VERSION,
   BackupPayloadSchema,
@@ -43,6 +45,13 @@ import { decryptBackupJson, encryptBackupJson } from '../lib/backupCrypto';
 import { runSync, startSyncEngine, stopSyncEngine } from '../sync/syncEngine';
 
 type ExportPeriod = AnalyticsPeriodPreset | 'all_time';
+type AccountTab = 'portability' | 'account' | 'danger';
+
+const ACCOUNT_TABS: Array<{ id: AccountTab; label: string }> = [
+  { id: 'portability', label: 'Data Portability' },
+  { id: 'account', label: 'Account Changes' },
+  { id: 'danger', label: 'Danger Zone' },
+];
 
 function triggerDownload(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
@@ -56,7 +65,18 @@ function triggerDownload(blob: Blob, filename: string): void {
 }
 
 export function PortabilityPage() {
-  const { user, deleteAccount } = useAuth();
+  const { user, logout, deleteAccount } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const rawTab = searchParams.get('tab');
+  const activeTab: AccountTab =
+    rawTab === 'account' || rawTab === 'danger' ? rawTab : 'portability';
+
+  const setActiveTab = (tab: AccountTab) => {
+    const next = new URLSearchParams(searchParams);
+    next.set('tab', tab);
+    setSearchParams(next, { replace: true });
+  };
+
   const [period, setPeriod] = useState<ExportPeriod>('this_month');
   const [customFrom, setCustomFrom] = useState('');
   const [customTo, setCustomTo] = useState('');
@@ -79,6 +99,7 @@ export function PortabilityPage() {
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
   const [showCurrentPassword, setShowCurrentPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
+  const [logoutAllDevices, setLogoutAllDevices] = useState(false);
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
   const [restoreStage, setRestoreStage] = useState<'idle' | 'uploading' | 'syncing' | 'done'>(
@@ -424,16 +445,55 @@ export function PortabilityPage() {
   };
 
   return (
-    <section aria-labelledby="portability-heading" className="space-y-6">
-      <div>
-        <h1 id="portability-heading" className="text-2xl font-semibold tracking-tight">
-          Data Portability
-        </h1>
-        <p className="mt-1 text-sm text-muted">
-          Export reports, download encrypted backups, or restore from a JSON archive.
-        </p>
+    <section aria-labelledby="account-heading" className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 id="account-heading" className="text-2xl font-semibold tracking-tight">
+            Settings
+          </h1>
+          <p className="mt-1 text-sm text-muted">
+            Manage data portability, account changes, and data controls.
+          </p>
+        </div>
+
+        <div
+          role="tablist"
+          aria-label="Account sections"
+          className="flex flex-wrap items-center gap-1 rounded-xl border border-subtle bg-card p-1"
+        >
+          {ACCOUNT_TABS.map((tab) => {
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                role="tab"
+                type="button"
+                aria-selected={active}
+                onClick={() => setActiveTab(tab.id)}
+                className={`relative rounded-lg px-3 py-1.5 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                  active
+                    ? tab.id === 'danger'
+                      ? 'text-rose-400'
+                      : 'text-foreground'
+                    : 'text-muted hover:text-foreground'
+                }`}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="account-tab-pill"
+                    transition={{ type: 'spring', stiffness: 450, damping: 34 }}
+                    className="absolute inset-0 rounded-lg border border-subtle bg-surface shadow-sm"
+                  />
+                )}
+                <span className="relative z-10">{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
+      {activeTab === 'portability' && (
+        <div className="space-y-6">
       {/* Export Card */}
       <div className="rounded-2xl border border-subtle bg-card p-5 shadow-sm dark:shadow-card-dark space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -790,9 +850,11 @@ export function PortabilityPage() {
           )}
         </div>
       </div>
+        </div>
+      )}
 
-      {/* Account & Security (Update Password for email-created accounts) */}
-      {user && (
+      {/* Account Changes (Profile & Update Password for email-created accounts) */}
+      {activeTab === 'account' && user && (
         <div className="rounded-2xl border border-subtle bg-card p-5 shadow-sm space-y-4">
           <div className="flex items-center gap-2">
             <KeyRound className="h-5 w-5 text-indigo-400" aria-hidden="true" />
@@ -818,6 +880,7 @@ export function PortabilityPage() {
                 const parsed = ChangePasswordSchema.safeParse({
                   currentPassword,
                   newPassword,
+                  logoutAllDevices,
                 });
                 if (!parsed.success) {
                   const firstIssue = parsed.error.issues[0];
@@ -827,14 +890,23 @@ export function PortabilityPage() {
 
                 setIsUpdatingPassword(true);
                 try {
-                  await apiFetch<{ ok: true }>('/api/auth/change-password', {
-                    method: 'POST',
-                    body: JSON.stringify(parsed.data),
-                  });
+                  const res = await apiFetch<{ ok: true; loggedOut: boolean }>(
+                    '/api/auth/change-password',
+                    {
+                      method: 'POST',
+                      body: JSON.stringify(parsed.data),
+                    },
+                  );
                   setCurrentPassword('');
                   setNewPassword('');
                   setConfirmNewPassword('');
-                  toast.success('Password updated successfully');
+                  setLogoutAllDevices(false);
+                  if (res.loggedOut) {
+                    await logout();
+                    toast.success('Password updated. Signed out of all devices.');
+                  } else {
+                    toast.success('Password updated successfully');
+                  }
                 } catch (err) {
                   setPasswordError(
                     err instanceof ApiError
@@ -939,7 +1011,17 @@ export function PortabilityPage() {
                 </div>
               )}
 
-              <div className="sm:col-span-3 flex justify-end">
+              <div className="sm:col-span-3 flex flex-wrap items-center justify-between gap-3 pt-1">
+                <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-muted select-none">
+                  <input
+                    type="checkbox"
+                    checked={logoutAllDevices}
+                    onChange={(e) => setLogoutAllDevices(e.target.checked)}
+                    className="h-4 w-4 rounded border-subtle bg-surface text-indigo-500 focus:ring-indigo-500"
+                  />
+                  <span>Log out of all devices after updating password</span>
+                </label>
+
                 <button
                   type="submit"
                   disabled={isUpdatingPassword || !currentPassword || !newPassword || !confirmNewPassword}
@@ -958,6 +1040,7 @@ export function PortabilityPage() {
       )}
 
       {/* Danger Zone: Purge All Data or Delete Account */}
+      {activeTab === 'danger' && (
       <div className="rounded-2xl border border-rose-500/30 bg-card p-5 shadow-sm space-y-4">
         <div className="flex items-center gap-2">
           <AlertTriangle className="h-5 w-5 text-rose-400" aria-hidden="true" />
@@ -1025,6 +1108,7 @@ export function PortabilityPage() {
           </div>
         </div>
       </div>
+      )}
     </section>
   );
 }

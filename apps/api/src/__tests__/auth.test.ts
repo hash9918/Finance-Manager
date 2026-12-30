@@ -465,13 +465,34 @@ describe('Auth endpoints & token rotation', () => {
       .set('Cookie', [accessCookie])
       .send({ currentPassword: 'OldPassword123!', newPassword: 'NewPassword123!' });
     expect(updated.status).toBe(200);
-    expect(updated.body).toEqual({ ok: true });
+    expect(updated.body).toEqual({ ok: true, loggedOut: false });
 
     const loginNew = await request(app)
       .post('/api/auth/login')
       .set('X-Requested-With', 'FinManager')
       .send({ email: 'pwchange@example.com', password: 'NewPassword123!' });
     expect(loginNew.status).toBe(200);
+    const secondRefreshCookie = extractCookie(loginNew.headers['set-cookie'], 'refresh_token') ?? '';
+    const secondAccessCookie = extractCookie(loginNew.headers['set-cookie'], 'access_token') ?? '';
+
+    // Changing password with logoutAllDevices: true revokes all refresh tokens & clears cookies
+    const logoutAllRes = await request(app)
+      .post('/api/auth/change-password')
+      .set('X-Requested-With', 'FinManager')
+      .set('Cookie', [secondAccessCookie])
+      .send({
+        currentPassword: 'NewPassword123!',
+        newPassword: 'FinalPassword123!',
+        logoutAllDevices: true,
+      });
+    expect(logoutAllRes.status).toBe(200);
+    expect(logoutAllRes.body).toEqual({ ok: true, loggedOut: true });
+
+    const refreshAfterLogoutAll = await request(app)
+      .post('/api/auth/refresh')
+      .set('X-Requested-With', 'FinManager')
+      .set('Cookie', [secondRefreshCookie]);
+    expect(refreshAfterLogoutAll.status).toBe(401);
 
     // Google-only user (passwordHash: null) cannot update password
     const googleUser = await UserModel.create({

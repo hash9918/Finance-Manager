@@ -4,14 +4,14 @@
 
 :root {
   color-scheme: light;
-  --bg-canvas: #fafafa;
-  --bg-card: #ffffff;
-  --bg-surface: #f4f4f5;
-  --text-primary: #09090b;
-  --text-muted: #52525b;
-  --border-subtle: rgba(9, 9, 11, 0.08);
-  --shimmer-base: rgba(9, 9, 11, 0.05);
-  --shimmer-highlight: rgba(9, 9, 11, 0.11);
+  --bg-canvas: #f5f2eb;
+  --bg-card: #faf8f3;
+  --bg-surface: #ece7dc;
+  --text-primary: #1c1917;
+  --text-muted: #6b6257;
+  --border-subtle: rgba(28, 25, 23, 0.09);
+  --shimmer-base: rgba(28, 25, 23, 0.05);
+  --shimmer-highlight: rgba(28, 25, 23, 0.11);
 }
 
 .dark {
@@ -29,6 +29,7 @@
 @layer base {
   html {
     font-family: 'Plus Jakarta Sans', Inter, system-ui, sans-serif;
+    font-weight: 5000;
     background-color: var(--bg-canvas);
     color: var(--text-primary);
   }
@@ -70,18 +71,17 @@
   0% {
     background-position: -200% 0;
   }
+
   100% {
     background-position: 200% 0;
   }
 }
 
 .skeleton-shimmer {
-  background: linear-gradient(
-    100deg,
-    var(--shimmer-base) 20%,
-    var(--shimmer-highlight) 50%,
-    var(--shimmer-base) 80%
-  );
+  background: linear-gradient(100deg,
+      var(--shimmer-base) 20%,
+      var(--shimmer-highlight) 50%,
+      var(--shimmer-base) 80%);
   background-size: 200% 100%;
   animation: shimmer 1.5s ease-in-out infinite;
 }

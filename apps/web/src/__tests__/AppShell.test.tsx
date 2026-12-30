@@ -192,9 +192,9 @@ describe('AppShell & Auth Guard', () => {
     expect(mobileMenu).toBeInTheDocument();
     expect(mobileMenu).toHaveTextContent('Aarav Sharma');
     expect(mobileMenu).toHaveTextContent('aarav@example.com');
-    expect(screen.getByRole('menuitem', { name: 'Export & Backup' })).toHaveAttribute(
+    expect(screen.getByRole('menuitem', { name: 'Settings' })).toHaveAttribute(
       'href',
-      '/portability',
+      '/settings',
     );
 
     // Close via Escape and test desktop avatar trigger
@@ -210,9 +210,9 @@ describe('AppShell & Auth Guard', () => {
     expect(desktopMenu).toBeInTheDocument();
     expect(desktopMenu).toHaveTextContent('Aarav Sharma');
     expect(desktopMenu).toHaveTextContent('aarav@example.com');
-    expect(screen.getByRole('menuitem', { name: 'Export & Backup' })).toHaveAttribute(
+    expect(screen.getByRole('menuitem', { name: 'Settings' })).toHaveAttribute(
       'href',
-      '/portability',
+      '/settings',
     );
   });
 });
