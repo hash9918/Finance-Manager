@@ -99,79 +99,97 @@ export function RecurringPage() {
   };
 
   return (
-    <section aria-labelledby="recurring-heading" className="space-y-6">
+    <div aria-labelledby="recurring-heading" className="space-y-5">
       <div>
-        <h1 id="recurring-heading" className="text-2xl font-semibold tracking-tight">
-          Recurring Rules
-        </h1>
-        <p className="mt-1 text-sm text-muted">
-          Automated bills, subscriptions, SIPs, and salary schedules generated idempotently.
+        <h2 id="recurring-heading" className="text-heading text-foreground">
+          Recurring rules
+        </h2>
+        <p className="mt-0.5 text-xs text-muted">
+          Automated bills, subscriptions, SIPs, and salary schedules.
         </p>
       </div>
 
       {editing && (
-        <form
-          onSubmit={handleSaveEdit}
-          className="rounded-2xl border border-subtle bg-card p-5 shadow-sm space-y-4"
-        >
+        <form onSubmit={handleSaveEdit} className="fm-card space-y-4 p-5">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-foreground">Edit Recurring Rule</h2>
+            <h3 className="text-sm font-semibold text-foreground">Edit recurring rule</h3>
             <button
               type="button"
               onClick={() => setEditing(null)}
               aria-label="Close edit form"
-              className="rounded-lg p-1 text-muted hover:text-foreground"
+              className="flex h-7 w-7 items-center justify-center rounded-lg text-muted hover:bg-surface hover:text-foreground"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <input
-              type="text"
-              value={editDesc}
-              onChange={(e) => setEditDesc(e.target.value)}
-              placeholder="Description"
-              className="rounded-xl border border-subtle bg-surface/60 px-3 py-2 text-sm text-foreground"
-            />
-            <input
-              type="text"
-              inputMode="decimal"
-              value={editAmountRaw}
-              onChange={(e) => setEditAmountRaw(e.target.value)}
-              placeholder="Amount"
-              className="rounded-xl border border-subtle bg-surface/60 px-3 py-2 font-mono text-sm text-foreground"
-            />
-            <select
-              value={editFrequency}
-              onChange={(e) => setEditFrequency(e.target.value as RecurringFrequency)}
-              className="rounded-xl border border-subtle bg-surface/60 px-3 py-2 text-sm text-foreground"
-            >
-              <option value="daily">Daily</option>
-              <option value="weekly">Weekly</option>
-              <option value="monthly">Monthly</option>
-              <option value="yearly">Yearly</option>
-            </select>
-            <input
-              type="number"
-              min={1}
-              max={365}
-              value={editInterval}
-              onChange={(e) => setEditInterval(Math.max(1, Number(e.target.value) || 1))}
-              className="rounded-xl border border-subtle bg-surface/60 px-3 py-2 font-mono text-sm text-foreground"
-            />
+            <div>
+              <label htmlFor="rec-desc" className="block text-xs font-medium text-muted">
+                Description
+              </label>
+              <input
+                id="rec-desc"
+                type="text"
+                value={editDesc}
+                onChange={(e) => setEditDesc(e.target.value)}
+                placeholder="Description"
+                className="fm-input mt-1.5"
+              />
+            </div>
+            <div>
+              <label htmlFor="rec-amt" className="block text-xs font-medium text-muted">
+                Amount
+              </label>
+              <input
+                id="rec-amt"
+                type="text"
+                inputMode="decimal"
+                value={editAmountRaw}
+                onChange={(e) => setEditAmountRaw(e.target.value)}
+                placeholder="Amount"
+                className="fm-input mt-1.5 font-mono"
+              />
+            </div>
+            <div>
+              <label htmlFor="rec-freq" className="block text-xs font-medium text-muted">
+                Frequency
+              </label>
+              <select
+                id="rec-freq"
+                value={editFrequency}
+                onChange={(e) => setEditFrequency(e.target.value as RecurringFrequency)}
+                className="fm-input mt-1.5"
+              >
+                <option value="daily">Daily</option>
+                <option value="weekly">Weekly</option>
+                <option value="monthly">Monthly</option>
+                <option value="yearly">Yearly</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="rec-interval" className="block text-xs font-medium text-muted">
+                Interval
+              </label>
+              <input
+                id="rec-interval"
+                type="number"
+                min={1}
+                max={365}
+                value={editInterval}
+                onChange={(e) => setEditInterval(Math.max(1, Number(e.target.value) || 1))}
+                className="fm-input mt-1.5 font-mono"
+              />
+            </div>
           </div>
           <div className="flex justify-end gap-2">
             <button
               type="button"
               onClick={() => setEditing(null)}
-              className="rounded-xl border border-subtle px-4 py-2 text-xs text-muted"
+              className="fm-btn-secondary h-8 px-3 text-xs"
             >
               Cancel
             </button>
-            <button
-              type="submit"
-              className="rounded-xl bg-gradient-to-r from-indigo-500 to-violet-600 px-4 py-2 text-xs font-semibold text-white"
-            >
+            <button type="submit" className="fm-btn-primary h-8 px-3.5 text-xs">
               Save
             </button>
           </div>
@@ -184,93 +202,99 @@ export function RecurringPage() {
           <SkeletonCard lines={2} />
         </div>
       ) : rules.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-subtle bg-card/60 p-12 text-center">
-          <CalendarClock className="mx-auto h-8 w-8 text-indigo-400" aria-hidden="true" />
+        <div className="rounded-2xl border border-dashed border-subtle bg-card/50 p-10 text-center">
+          <span className="fm-icon-container mx-auto h-10 w-10">
+            <CalendarClock className="h-4 w-4 text-indigo-500" aria-hidden="true" />
+          </span>
           <p className="mt-3 text-sm font-medium text-foreground">No recurring rules yet</p>
           <p className="mt-1 text-xs text-muted">
             Open Quick Add
             <span className="hidden lg:inline">
               {' '}
-              (<kbd className="rounded border border-subtle px-1 font-mono">N</kbd>)
+              (<kbd className="fm-kbd mx-0.5">N</kbd>)
             </span>{' '}
-            and switch to the <strong>Recurring</strong> tab to automate rent, SIPs, or salary.
+            and switch to the <strong>Recurring</strong> tab to automate bills or salary.
           </p>
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="fm-card divide-y divide-subtle overflow-hidden">
           {rules.map((rule) => {
             const cat = categoryMap.get(rule.categoryId);
             return (
               <div
                 key={rule.id}
-                className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-subtle bg-card p-4 shadow-sm ${
-                  rule.isPaused ? 'opacity-60' : ''
+                className={`flex flex-wrap items-center justify-between gap-3 p-4 ${
+                  rule.isPaused ? 'opacity-65' : ''
                 }`}
               >
                 <div className="flex min-w-0 items-center gap-3">
                   <span
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white"
                     style={{ backgroundColor: cat?.color ?? '#6366F1' }}
                   >
-                    <CategoryIcon name={cat?.icon ?? 'Tag'} className="h-5 w-5" />
+                    <CategoryIcon name={cat?.icon ?? 'Tag'} className="h-4 w-4" />
                   </span>
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <p className="truncate text-sm font-semibold text-foreground">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="truncate text-sm font-medium text-foreground">
                         {rule.description || cat?.name || 'Recurring Rule'}
                       </p>
-                      <span className="rounded-full bg-surface px-2 py-0.5 text-[10px] font-medium capitalize text-muted">
+                      <span className="fm-badge bg-surface text-[10px] capitalize text-muted">
                         Every {rule.interval > 1 ? `${rule.interval} ` : ''}
                         {rule.frequency}
                       </span>
-                      {rule.isPaused && (
-                        <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-400">
-                          Paused
-                        </span>
-                      )}
+                      <span
+                        className={
+                          rule.isPaused
+                            ? 'fm-badge-warning text-[10px]'
+                            : 'fm-badge-income text-[10px]'
+                        }
+                      >
+                        {rule.isPaused ? 'Paused' : 'Active'}
+                      </span>
                     </div>
                     <p className="mt-0.5 text-xs text-muted">
-                      Next run: <span className="font-mono">{rule.nextRunAt}</span>
+                      Next: <span className="font-mono">{rule.nextRunAt}</span>
                       {rule.endDate ? ` · Ends ${rule.endDate}` : ''}
                     </p>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex shrink-0 items-center gap-1.5">
                   <MoneyText
                     amountMinor={rule.amountMinor}
                     currency={rule.currency}
                     type={rule.type}
                     showSign
-                    className="mr-2 text-sm font-semibold"
+                    className="mr-1.5 text-sm font-semibold"
                   />
                   <button
                     type="button"
                     onClick={() => void togglePause(rule)}
                     aria-label={rule.isPaused ? 'Resume rule' : 'Pause rule'}
-                    className="rounded-lg p-1.5 text-muted hover:bg-surface hover:text-foreground"
+                    className="flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:bg-surface hover:text-foreground"
                   >
                     {rule.isPaused ? (
-                      <Play className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+                      <Play className="h-3.5 w-3.5 text-emerald-500" aria-hidden="true" />
                     ) : (
-                      <Pause className="h-4 w-4" aria-hidden="true" />
+                      <Pause className="h-3.5 w-3.5" aria-hidden="true" />
                     )}
                   </button>
                   <button
                     type="button"
                     onClick={() => openEdit(rule)}
                     aria-label={`Edit ${rule.description}`}
-                    className="rounded-lg p-1.5 text-muted hover:bg-surface hover:text-foreground"
+                    className="flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:bg-surface hover:text-foreground"
                   >
-                    <Pencil className="h-4 w-4" aria-hidden="true" />
+                    <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
                   <button
                     type="button"
                     onClick={() => void handleDelete(rule)}
                     aria-label={`Delete ${rule.description}`}
-                    className="rounded-lg p-1.5 text-muted hover:bg-surface hover:text-rose-400"
+                    className="flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:bg-surface hover:text-rose-500"
                   >
-                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
                 </div>
               </div>
@@ -278,6 +302,6 @@ export function RecurringPage() {
           })}
         </div>
       )}
-    </section>
+    </div>
   );
 }

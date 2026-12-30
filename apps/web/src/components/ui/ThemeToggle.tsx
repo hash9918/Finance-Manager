@@ -17,15 +17,17 @@ export function ThemeToggle({ showLabel = false, className = '' }: ThemeTogglePr
       onClick={toggleTheme}
       aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
       title={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
-      className={`inline-flex items-center justify-center gap-2 rounded-xl border border-subtle bg-surface/80 p-2 text-muted transition-colors hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${className}`}
+      className={`inline-flex shrink-0 items-center justify-center gap-2 rounded-control text-muted transition-colors hover:bg-surface hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60 ${
+        showLabel ? 'h-9 px-2.5' : 'h-8 w-8'
+      } ${className}`}
     >
       <AnimatePresence mode="wait" initial={false}>
         <motion.span
           key={theme}
-          initial={{ rotate: -30, opacity: 0, scale: 0.8 }}
+          initial={{ rotate: -20, opacity: 0, scale: 0.85 }}
           animate={{ rotate: 0, opacity: 1, scale: 1 }}
-          exit={{ rotate: 30, opacity: 0, scale: 0.8 }}
-          transition={{ duration: 0.18 }}
+          exit={{ rotate: 20, opacity: 0, scale: 0.85 }}
+          transition={{ duration: 0.16 }}
           className="flex items-center justify-center"
         >
           {isDark ? (

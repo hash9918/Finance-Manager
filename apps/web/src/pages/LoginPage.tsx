@@ -71,13 +71,8 @@ export function LoginPage() {
   };
 
   return (
-    <div className="relative flex min-h-dvh flex-col justify-center bg-canvas px-4 py-12 text-foreground">
-      <div aria-hidden="true" className="pointer-events-none fixed inset-0 overflow-hidden">
-        <div className="absolute -left-32 -top-32 h-96 w-96 rounded-full bg-indigo-500/15 blur-3xl" />
-        <div className="absolute -bottom-32 right-0 h-96 w-96 rounded-full bg-violet-600/15 blur-3xl" />
-      </div>
-
-      <div className="absolute right-4 top-4">
+    <div className="relative flex min-h-dvh flex-col justify-center bg-canvas px-4 py-12 pt-safe pb-safe pl-safe pr-safe text-foreground">
+      <div className="fixed right-[calc(1rem+env(safe-area-inset-right,0px))] top-[calc(1rem+env(safe-area-inset-top,0px))] z-20">
         <ThemeToggle />
       </div>
 
@@ -85,10 +80,10 @@ export function LoginPage() {
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ type: 'spring', stiffness: 360, damping: 30 }}
-        className="relative z-10 mx-auto w-full max-w-md rounded-2xl border border-subtle bg-card p-7 shadow-xl dark:shadow-card-dark"
+        className="fm-card relative z-10 mx-auto w-full max-w-md p-6 sm:p-7"
       >
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-glow-brand">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white dark:bg-indigo-500">
             <Wallet className="h-5 w-5" aria-hidden="true" />
           </div>
           <div>

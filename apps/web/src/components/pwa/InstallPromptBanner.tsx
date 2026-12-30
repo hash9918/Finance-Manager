@@ -80,38 +80,42 @@ export function InstallPromptBanner() {
 
   return (
     <>
-      <div className="fixed bottom-20 right-4 z-40 lg:bottom-5">
-        <div className="flex items-center gap-2.5 rounded-2xl border border-subtle bg-card/95 px-3.5 py-2.5 shadow-xl backdrop-blur-xl">
-          <Smartphone className="h-4 w-4 shrink-0 text-indigo-400" aria-hidden="true" />
-          <span className="text-xs font-medium text-foreground">
-            {showIosPrompt ? 'Install on iPhone' : 'Install FinManager'}
-          </span>
-          {showIosPrompt ? (
+      <div className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] left-3 right-3 z-40 sm:left-auto sm:right-4 lg:bottom-5">
+        <div className="flex items-center justify-between gap-2.5 rounded-2xl border border-subtle bg-card/95 px-3.5 py-2.5 shadow-lg backdrop-blur-md">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <Smartphone className="h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
+            <span className="truncate text-xs font-medium text-foreground">
+              {showIosPrompt ? 'Install on iPhone' : 'Install FinManager'}
+            </span>
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {showIosPrompt ? (
+              <button
+                type="button"
+                onClick={() => setIosSheetOpen(true)}
+                className="fm-btn-primary h-7 px-2.5 text-[11px]"
+              >
+                How to
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => void handleAndroidInstall()}
+                className="fm-btn-primary h-7 px-2.5 text-[11px]"
+              >
+                <Download className="h-3 w-3" aria-hidden="true" />
+                Install
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => setIosSheetOpen(true)}
-              className="rounded-lg bg-indigo-500 px-2.5 py-1 text-[11px] font-semibold text-white"
+              onClick={dismiss}
+              aria-label="Dismiss install prompt"
+              className="flex h-7 w-7 items-center justify-center rounded-lg text-muted hover:bg-surface hover:text-foreground"
             >
-              How to
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => void handleAndroidInstall()}
-              className="inline-flex items-center gap-1 rounded-lg bg-indigo-500 px-2.5 py-1 text-[11px] font-semibold text-white"
-            >
-              <Download className="h-3 w-3" aria-hidden="true" />
-              Install
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={dismiss}
-            aria-label="Dismiss install prompt"
-            className="rounded-md p-1 text-muted hover:text-foreground"
-          >
-            <X className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
+          </div>
         </div>
       </div>
 
@@ -134,8 +138,11 @@ export function InstallPromptBanner() {
               initial={{ opacity: 0, y: 24 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 24 }}
-              className="relative z-10 w-full max-w-sm rounded-t-3xl border border-subtle bg-card p-6 pb-8 shadow-2xl sm:rounded-2xl"
+              className="relative z-10 w-full max-w-sm rounded-t-3xl border border-subtle bg-card p-6 pb-[calc(1.75rem+env(safe-area-inset-bottom,0px))] shadow-2xl sm:rounded-2xl sm:pb-6"
             >
+              <div className="mb-3 flex justify-center sm:hidden" aria-hidden="true">
+                <div className="h-1 w-9 rounded-full bg-muted/30" />
+              </div>
               <div className="flex items-center justify-between">
                 <h2 id="ios-install-title" className="text-base font-semibold text-foreground">
                   Add to Home Screen

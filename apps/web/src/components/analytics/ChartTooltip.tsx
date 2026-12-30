@@ -26,19 +26,19 @@ export function ChartTooltip({
   const symbol = CURRENCY_CONFIG[currency].symbol;
 
   return (
-    <div className="rounded-xl border border-white/10 bg-zinc-900/90 px-3 py-2 text-xs text-zinc-100 shadow-xl backdrop-blur-md">
-      {label && <p className="mb-1 font-medium text-zinc-400">{label}</p>}
+    <div className="rounded-xl border border-subtle bg-card/95 px-3 py-2 text-xs text-foreground shadow-lg backdrop-blur-md">
+      {label && <p className="mb-1.5 font-medium text-muted">{label}</p>}
       <div className="space-y-1">
         {payload.map((entry, idx) => (
           <div key={idx} className="flex items-center justify-between gap-4">
-            <span className="inline-flex items-center gap-1.5 text-zinc-300">
+            <span className="inline-flex items-center gap-1.5 text-muted">
               <span
-                className="h-2 w-2 rounded-full"
+                className="h-2 w-2 shrink-0 rounded-full"
                 style={{ backgroundColor: entry.color ?? '#6366F1' }}
               />
               {entry.name}
             </span>
-            <span className="font-mono font-semibold tabular-nums text-white">
+            <span className="font-mono font-semibold tabular-nums text-foreground">
               {privacyBlur
                 ? `${symbol} ••••••`
                 : formatMinorUnits(entry.value ?? 0, currency)}

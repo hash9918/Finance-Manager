@@ -180,7 +180,7 @@ export function SearchFilterDrawer({ open, onClose }: SearchFilterDrawerProps) {
     <AnimatePresence>
       {open && (
         <div
-          className="fixed inset-0 z-50 flex items-start justify-center px-3 pt-10 sm:px-4 sm:pt-16"
+          className="fixed inset-0 z-50 flex items-end justify-center sm:items-start sm:px-4 sm:pt-16"
           role="dialog"
           aria-modal="true"
           aria-labelledby="search-drawer-title"
@@ -195,14 +195,19 @@ export function SearchFilterDrawer({ open, onClose }: SearchFilterDrawerProps) {
 
           <motion.div
             ref={dialogRef}
-            initial={{ opacity: 0, scale: 0.96, y: -10 }}
+            initial={{ opacity: 0, scale: 0.98, y: 16 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: -10 }}
-            transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-            className="relative z-10 flex max-h-[85dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-subtle bg-card shadow-2xl"
+            exit={{ opacity: 0, scale: 0.98, y: 16 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+            className="relative z-10 flex max-h-[88dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl border border-subtle bg-card shadow-2xl sm:max-h-[82dvh] sm:rounded-2xl"
           >
+            {/* Mobile drag handle */}
+            <div className="flex justify-center pt-2.5 sm:hidden" aria-hidden="true">
+              <div className="h-1 w-9 rounded-full bg-muted/30" />
+            </div>
+
             {/* Search input header */}
-            <div className="flex items-center gap-3 border-b border-subtle px-4 py-3.5">
+            <div className="flex items-center gap-2.5 border-b border-subtle px-4 py-3">
               <Search className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
               <input
                 ref={inputRef}
@@ -217,9 +222,9 @@ export function SearchFilterDrawer({ open, onClose }: SearchFilterDrawerProps) {
                 type="button"
                 onClick={() => setShowFilters((prev) => !prev)}
                 aria-label="Toggle filters"
-                className={`rounded-lg p-1.5 transition-colors ${
+                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-control transition-colors ${
                   showFilters
-                    ? 'bg-indigo-500/15 text-indigo-400'
+                    ? 'bg-indigo-500/12 text-indigo-600 dark:text-indigo-400'
                     : 'text-muted hover:bg-surface hover:text-foreground'
                 }`}
               >
@@ -229,7 +234,7 @@ export function SearchFilterDrawer({ open, onClose }: SearchFilterDrawerProps) {
                 type="button"
                 onClick={onClose}
                 aria-label="Close search"
-                className="rounded-lg p-1.5 text-muted hover:bg-surface hover:text-foreground"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control text-muted transition-colors hover:bg-surface hover:text-foreground"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -237,7 +242,7 @@ export function SearchFilterDrawer({ open, onClose }: SearchFilterDrawerProps) {
 
             {/* Active filter chips */}
             {hasActiveFilters && (
-              <div className="flex items-center gap-2 overflow-x-auto border-b border-subtle bg-surface/40 px-4 py-2">
+              <div className="flex items-center gap-1.5 overflow-x-auto border-b border-subtle bg-surface/40 px-4 py-2">
                 {selectedCategories.map((id) => {
                   const cat = categoryMap.get(id);
                   return (
@@ -245,7 +250,7 @@ export function SearchFilterDrawer({ open, onClose }: SearchFilterDrawerProps) {
                       key={id}
                       type="button"
                       onClick={() => toggleCategory(id)}
-                      className="inline-flex shrink-0 items-center gap-1 rounded-full bg-indigo-500/15 px-2.5 py-0.5 text-[11px] font-medium text-indigo-400"
+                      className="fm-badge shrink-0 bg-indigo-500/12 px-2 py-0.5 text-indigo-600 dark:text-indigo-400"
                     >
                       <span>{cat?.name ?? 'Category'}</span>
                       <X className="h-3 w-3" aria-hidden="true" />
@@ -257,7 +262,7 @@ export function SearchFilterDrawer({ open, onClose }: SearchFilterDrawerProps) {
                     key={mode}
                     type="button"
                     onClick={() => toggleMode(mode)}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-full bg-violet-500/15 px-2.5 py-0.5 text-[11px] font-medium text-violet-400"
+                    className="fm-badge shrink-0 bg-violet-500/12 px-2 py-0.5 text-violet-600 dark:text-violet-400"
                   >
                     <span>{mode}</span>
                     <X className="h-3 w-3" aria-hidden="true" />
@@ -265,12 +270,13 @@ export function SearchFilterDrawer({ open, onClose }: SearchFilterDrawerProps) {
                 ))}
                 {(minMajor > 0 || maxMajor < MAX_SLIDER_MAJOR) && (
                   <button
+                    key="amount-range"
                     type="button"
                     onClick={() => {
                       setMinMajor(0);
                       setMaxMajor(MAX_SLIDER_MAJOR);
                     }}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 font-mono text-[11px] font-medium text-emerald-400"
+                    className="fm-badge shrink-0 bg-emerald-500/12 px-2 py-0.5 font-mono text-emerald-600 dark:text-emerald-400"
                   >
                     <span>
                       {formatMinorUnits(minMajor * 100, currency)}–
@@ -287,7 +293,7 @@ export function SearchFilterDrawer({ open, onClose }: SearchFilterDrawerProps) {
                       setCustomFrom('');
                       setCustomTo('');
                     }}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-medium text-amber-400"
+                    className="fm-badge shrink-0 bg-amber-500/12 px-2 py-0.5 text-amber-600 dark:text-amber-400"
                   >
                     <span>
                       {datePreset === 'custom'
@@ -300,7 +306,7 @@ export function SearchFilterDrawer({ open, onClose }: SearchFilterDrawerProps) {
                 <button
                   type="button"
                   onClick={clearAll}
-                  className="ml-auto shrink-0 text-[11px] font-medium text-rose-400 hover:underline"
+                  className="ml-auto shrink-0 text-[11px] font-medium text-expense hover:underline"
                 >
                   Clear all
                 </button>

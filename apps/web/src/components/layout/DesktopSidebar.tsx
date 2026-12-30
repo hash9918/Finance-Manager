@@ -3,7 +3,6 @@ import { motion } from 'framer-motion';
 import {
   ChevronLeft,
   ChevronRight,
-  LogOut,
   Plus,
   Search,
   Wallet,
@@ -35,29 +34,29 @@ export function DesktopSidebar({
   return (
     <aside
       aria-label="Desktop navigation"
-      className={`hidden lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:shrink-0 border-r border-subtle bg-card/70 backdrop-blur-xl transition-[width] duration-200 ${
-        collapsed ? 'lg:w-20' : 'lg:w-64'
+      className={`hidden lg:sticky lg:top-0 lg:flex lg:h-dvh lg:shrink-0 lg:flex-col border-r border-subtle bg-card transition-[width] duration-200 ease-out ${
+        collapsed ? 'lg:w-[72px]' : 'lg:w-[248px]'
       }`}
     >
       {/* Brand header */}
       <div
-        className={`flex border-b border-subtle ${
+        className={`flex shrink-0 ${
           collapsed
-            ? 'flex-col items-center justify-center gap-2 px-2 py-3'
-            : 'h-16 items-center justify-between px-4'
+            ? 'flex-col items-center gap-2 px-2 py-3.5'
+            : 'h-14 items-center justify-between px-4'
         }`}
       >
-        <div className="flex items-center gap-2.5 overflow-hidden">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-glow-brand">
-            <Wallet className="h-5 w-5" aria-hidden="true" />
+        <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-indigo-600 text-white dark:bg-indigo-500">
+            <Wallet className="h-4 w-4" aria-hidden="true" />
           </div>
           {!collapsed && (
             <div className="min-w-0">
-              <p className="truncate text-sm font-semibold tracking-tight text-foreground">
+              <p className="truncate text-sm font-semibold tracking-tight text-foreground leading-tight">
                 FinManager
               </p>
-              <p className="truncate font-mono text-[11px] text-muted">
-                {currencyCode} {currencySymbol} • Offline-first
+              <p className="truncate font-mono text-[10px] text-muted leading-tight mt-0.5">
+                {currencyCode} {currencySymbol}
               </p>
             </div>
           )}
@@ -67,7 +66,8 @@ export function DesktopSidebar({
           type="button"
           onClick={onToggleCollapse}
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-surface hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+          title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60"
         >
           {collapsed ? (
             <ChevronRight className="h-4 w-4" aria-hidden="true" />
@@ -77,23 +77,25 @@ export function DesktopSidebar({
         </button>
       </div>
 
-      {/* Primary actions & shortcut hints */}
-      <div className="space-y-2 p-3">
+      {/* Primary actions */}
+      <div className="space-y-2 px-3 pb-3 pt-1">
         <button
           type="button"
           onClick={onNewTransaction}
           aria-label="New transaction (shortcut N)"
           title={collapsed ? 'New Transaction (N)' : undefined}
-          className={`flex items-center rounded-xl bg-gradient-to-r from-indigo-500 to-violet-600 text-sm font-medium text-white shadow-glow-brand transition-opacity hover:opacity-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
-            collapsed ? 'mx-auto h-10 w-10 justify-center px-0' : 'w-full justify-between px-3 py-2.5'
+          className={`flex items-center rounded-control bg-indigo-600 text-[13px] font-medium text-white transition-colors hover:bg-indigo-500 active:scale-[0.99] focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60 dark:bg-indigo-500 dark:hover:bg-indigo-400 ${
+            collapsed
+              ? 'mx-auto h-9 w-9 justify-center p-0'
+              : 'h-9 w-full justify-between px-3'
           }`}
         >
           <span className="flex items-center gap-2">
             <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
-            {!collapsed && <span>New Transaction</span>}
+            {!collapsed && <span>New transaction</span>}
           </span>
           {!collapsed && (
-            <kbd className="rounded bg-white/20 px-1.5 py-0.5 font-mono text-[10px] font-semibold">
+            <kbd className="rounded bg-white/15 px-1.5 py-0.5 font-mono text-[10px] font-medium leading-none text-white/90">
               N
             </kbd>
           )}
@@ -104,24 +106,24 @@ export function DesktopSidebar({
           onClick={onOpenSearch}
           aria-label="Search (shortcut Cmd+K)"
           title={collapsed ? 'Search (⌘K)' : undefined}
-          className={`flex items-center rounded-xl border border-subtle bg-surface/70 text-sm text-muted transition-colors hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
-            collapsed ? 'mx-auto h-10 w-10 justify-center px-0' : 'w-full justify-between px-3 py-2'
+          className={`flex items-center rounded-control bg-surface text-[13px] text-muted transition-colors hover:bg-surface-hover hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60 ${
+            collapsed
+              ? 'mx-auto h-9 w-9 justify-center p-0'
+              : 'h-9 w-full justify-between px-3'
           }`}
         >
           <span className="flex items-center gap-2">
-            <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <Search className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             {!collapsed && <span>Search</span>}
           </span>
           {!collapsed && (
-            <kbd className="rounded border border-subtle bg-card px-1.5 py-0.5 font-mono text-[10px] text-muted">
-              ⌘K
-            </kbd>
+            <kbd className="fm-kbd leading-none">⌘K</kbd>
           )}
         </button>
       </div>
 
-      {/* Navigation tabs with layoutId sliding indicator */}
-      <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-2">
+      {/* Navigation */}
+      <nav aria-label="Primary" className="flex-1 space-y-0.5 overflow-y-auto px-3 py-2">
         {NAV_TABS.map((tab) => {
           const Icon = tab.Icon;
           return (
@@ -131,9 +133,13 @@ export function DesktopSidebar({
               end={tab.to === '/'}
               title={collapsed ? tab.label : undefined}
               className={({ isActive }) =>
-                `relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
-                  collapsed ? 'justify-center' : ''
-                } ${isActive ? 'text-foreground' : 'text-muted hover:text-foreground'}`
+                `relative flex h-9 items-center gap-2.5 rounded-control px-2.5 text-[13px] font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60 ${
+                  collapsed ? 'justify-center px-0' : ''
+                } ${
+                  isActive
+                    ? 'text-foreground'
+                    : 'text-muted hover:bg-surface/60 hover:text-foreground'
+                }`
               }
             >
               {({ isActive }) => (
@@ -141,12 +147,19 @@ export function DesktopSidebar({
                   {isActive && (
                     <motion.span
                       layoutId="desktop-active-tab"
-                      transition={{ type: 'spring', stiffness: 450, damping: 35 }}
-                      className="absolute inset-0 rounded-xl border border-subtle bg-surface shadow-sm"
+                      transition={{ type: 'spring', stiffness: 460, damping: 36 }}
+                      className="absolute inset-0 rounded-control bg-surface"
                     />
                   )}
-                  <Icon className="relative z-10 h-4 w-4 shrink-0" aria-hidden="true" />
-                  {!collapsed && <span className="relative z-10">{tab.label}</span>}
+                  <Icon
+                    className={`relative z-10 h-4 w-4 shrink-0 ${
+                      isActive ? 'text-indigo-600 dark:text-indigo-400' : ''
+                    }`}
+                    aria-hidden="true"
+                  />
+                  {!collapsed && (
+                    <span className="relative z-10 truncate">{tab.label}</span>
+                  )}
                 </>
               )}
             </NavLink>
@@ -154,45 +167,28 @@ export function DesktopSidebar({
         })}
       </nav>
 
-      {/* Footer user, status, theme toggle, logout */}
-      <div className="space-y-3 border-t border-subtle p-3">
-        {user && (
-          <div
-            className={`flex items-center ${
-              collapsed ? 'justify-center' : 'justify-between gap-2'
-            }`}
-          >
-            <div className={collapsed ? 'flex justify-center' : 'min-w-0 flex-1'}>
-              <AccountMenu
-                user={user}
-                placement="top"
-                showDetailsInTrigger={!collapsed}
-                triggerAriaLabel="Open desktop account menu"
-                onLogout={() => void logout()}
-              />
-            </div>
-            {!collapsed && (
-              <button
-                type="button"
-                onClick={() => void logout()}
-                aria-label="Sign out"
-                title="Sign out"
-                className="rounded-lg p-1.5 text-muted hover:bg-surface hover:text-rose-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-              >
-                <LogOut className="h-4 w-4" aria-hidden="true" />
-              </button>
-            )}
-          </div>
-        )}
-
+      {/* Footer status, theme, and account */}
+      <div className="space-y-2.5 border-t border-subtle p-3">
         <div
           className={`flex items-center ${
-            collapsed ? 'flex-col gap-2' : 'justify-between gap-2'
+            collapsed ? 'flex-col gap-2' : 'justify-between gap-2 px-0.5'
           }`}
         >
           <StatusPill compact={collapsed} />
           <ThemeToggle />
         </div>
+
+        {user && (
+          <div className={collapsed ? 'flex justify-center' : 'min-w-0'}>
+            <AccountMenu
+              user={user}
+              placement="top"
+              showDetailsInTrigger={!collapsed}
+              triggerAriaLabel="Open desktop account menu"
+              onLogout={() => void logout()}
+            />
+          </div>
+        )}
       </div>
     </aside>
   );

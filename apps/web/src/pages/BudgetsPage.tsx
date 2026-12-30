@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import {
   computeBudgetProgress,
   computeMonthlySpendingByCategory,
+  CURRENCY_CONFIG,
   formatMinorUnits,
   resolveEffectiveBudgetsForMonth,
   type Budget,
@@ -54,15 +55,15 @@ const THRESHOLD_STYLES: Record<
 > = {
   ok: {
     bar: 'bg-emerald-500',
-    badge: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20',
+    badge: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400',
   },
   warning: {
     bar: 'bg-amber-500',
-    badge: 'bg-amber-500/10 text-amber-400 border-amber-500/20',
+    badge: 'bg-amber-500/10 text-amber-600 dark:text-amber-400',
   },
   exceeded: {
-    bar: 'bg-rose-500 animate-pulse',
-    badge: 'bg-rose-500/15 text-rose-400 border-rose-500/30',
+    bar: 'bg-rose-500',
+    badge: 'bg-rose-500/10 text-rose-600 dark:text-rose-400',
   },
 };
 
@@ -70,6 +71,7 @@ export function BudgetsPage() {
   const { user } = useAuth();
   const { privacyBlur } = usePrivacy();
   const currency = user?.defaultCurrency ?? 'INR';
+  const symbol = CURRENCY_CONFIG[currency].symbol;
 
   const [month, setMonth] = useState<string>(currentMonthString);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -141,7 +143,23 @@ export function BudgetsPage() {
     : null;
 
   const formatAmt = (minor: number) =>
-    privacyBlur ? '₹ ••••' : formatMinorUnits(minor, currency);
+    privacyBlur ? `${symbol} ••••••` : formatMinorUnits(minor, currency);
+
+  const renderRemainingLabel = (spentMinor: number, limitMinor: number) => {
+    const diff = limitMinor - spentMinor;
+    if (diff >= 0) {
+      return (
+        <span className="font-mono text-xs tabular-nums text-muted">
+          {formatAmt(diff)} remaining
+        </span>
+      );
+    }
+    return (
+      <span className="font-mono text-xs tabular-nums text-expense">
+        Over by {formatAmt(Math.abs(diff))}
+      </span>
+    );
+  };
 
   const openCreate = (catId: string | null = null) => {
     setEditingBudget(null);
@@ -156,35 +174,35 @@ export function BudgetsPage() {
   };
 
   return (
-    <section aria-labelledby="budgets-heading" className="space-y-6">
+    <div aria-labelledby="budgets-heading" className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 id="budgets-heading" className="text-2xl font-semibold tracking-tight">
-            Budgets
-          </h1>
-          <p className="mt-1 text-sm text-muted">
-            Monthly spending limits computed live from your local ledger.
+          <h2 id="budgets-heading" className="text-heading text-foreground">
+            Monthly budgets
+          </h2>
+          <p className="mt-0.5 text-xs text-muted">
+            Limits tracked live from your offline ledger.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1 rounded-xl border border-subtle bg-card px-2 py-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-0.5 rounded-control border border-subtle bg-card px-1.5 py-0.5">
             <button
               type="button"
               onClick={() => setMonth((m) => shiftMonth(m, -1))}
               aria-label="Previous month"
-              className="rounded-lg p-1 text-muted hover:bg-surface hover:text-foreground"
+              className="flex h-7 w-7 items-center justify-center rounded-lg text-muted hover:bg-surface hover:text-foreground"
             >
               <ChevronLeft className="h-4 w-4" aria-hidden="true" />
             </button>
-            <span className="min-w-[116px] text-center text-xs font-medium text-foreground">
+            <span className="min-w-[104px] text-center text-xs font-medium text-foreground sm:min-w-[116px]">
               {formatMonthLabel(month)}
             </span>
             <button
               type="button"
               onClick={() => setMonth((m) => shiftMonth(m, 1))}
               aria-label="Next month"
-              className="rounded-lg p-1 text-muted hover:bg-surface hover:text-foreground"
+              className="flex h-7 w-7 items-center justify-center rounded-lg text-muted hover:bg-surface hover:text-foreground"
             >
               <ChevronRight className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -193,10 +211,10 @@ export function BudgetsPage() {
           <button
             type="button"
             onClick={() => openCreate(null)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-600 px-3.5 py-2 text-xs font-semibold text-white shadow-glow-brand hover:opacity-95"
+            className="fm-btn-primary h-8 px-3 text-xs"
           >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            Add Budget
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            Add budget
           </button>
         </div>
       </div>
@@ -210,22 +228,28 @@ export function BudgetsPage() {
       ) : (
         <>
           {/* Overall monthly budget card */}
-          <div className="rounded-2xl border border-subtle bg-card p-5 shadow-sm dark:shadow-card-dark">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-xs font-medium uppercase tracking-wider text-muted">
-                  Overall Monthly Budget
-                </p>
+          <div className="fm-card p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-label text-muted">Overall monthly budget</p>
                 {effective.overall && overallProgress ? (
-                  <p className="mt-1.5 font-mono text-xl font-semibold tabular-nums text-foreground">
-                    {formatAmt(overallProgress.spentMinor)}{' '}
-                    <span className="text-sm font-normal text-muted">
-                      / {formatAmt(overallProgress.limitMinor)}
-                    </span>
-                  </p>
+                  <>
+                    <p className="mt-1.5 font-mono text-xl font-semibold tabular-nums text-foreground">
+                      {formatAmt(overallProgress.spentMinor)}{' '}
+                      <span className="text-sm font-normal text-muted">
+                        / {formatAmt(overallProgress.limitMinor)}
+                      </span>
+                    </p>
+                    <p className="mt-1">
+                      {renderRemainingLabel(
+                        overallProgress.spentMinor,
+                        overallProgress.limitMinor,
+                      )}
+                    </p>
+                  </>
                 ) : (
                   <p className="mt-1.5 text-sm text-muted">
-                    No overall limit set yet. Total spent:{' '}
+                    No overall limit set. Spent:{' '}
                     <span className="font-mono tabular-nums text-foreground">
                       {formatAmt(spending.totalExpenseMinor)}
                     </span>
@@ -236,14 +260,14 @@ export function BudgetsPage() {
               <div className="flex items-center gap-2">
                 {overallProgress && (
                   <span
-                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-mono text-xs font-semibold tabular-nums ${
+                    className={`fm-badge font-mono tabular-nums ${
                       THRESHOLD_STYLES[overallProgress.threshold].badge
                     }`}
                   >
                     {overallProgress.threshold === 'exceeded' && (
-                      <AlertTriangle className="h-3 w-3 animate-pulse" aria-hidden="true" />
+                      <AlertTriangle className="h-3 w-3" aria-hidden="true" />
                     )}
-                    {Math.round(overallProgress.percentage)}%
+                    {privacyBlur ? '••%' : `${Math.round(overallProgress.percentage)}%`}
                   </span>
                 )}
                 <button
@@ -251,40 +275,38 @@ export function BudgetsPage() {
                   onClick={() =>
                     effective.overall ? openEdit(effective.overall) : openCreate(null)
                   }
-                  className="rounded-lg border border-subtle bg-surface/60 px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-surface"
+                  className="fm-btn-secondary h-8 px-2.5 text-xs"
                 >
                   {effective.overall ? (
-                    <span className="inline-flex items-center gap-1">
+                    <>
                       <Pencil className="h-3 w-3" aria-hidden="true" />
                       Edit
-                    </span>
+                    </>
                   ) : (
-                    'Set Limit'
+                    'Set limit'
                   )}
                 </button>
               </div>
             </div>
 
             {overallProgress && (
-              <div className="mt-4 h-2.5 w-full overflow-hidden rounded-full bg-surface">
+              <div className="mt-4 h-2 w-full overflow-hidden rounded-full bg-surface">
                 <motion.div
                   initial={{ width: 0 }}
                   animate={{ width: `${Math.min(overallProgress.percentage, 100)}%` }}
-                  transition={{ type: 'spring', stiffness: 120, damping: 20 }}
+                  transition={{ type: 'spring', stiffness: 140, damping: 22 }}
                   className={`h-full rounded-full ${THRESHOLD_STYLES[overallProgress.threshold].bar}`}
                 />
               </div>
             )}
           </div>
 
-          {/* Per-category horizontal budget cards */}
-          <div className="space-y-3">
-            <h2 className="text-xs font-medium uppercase tracking-wider text-muted">
-              Category Budgets
-            </h2>
+          {/* Per-category budget cards */}
+          <div className="space-y-2.5">
+            <h3 className="text-label text-muted">Category budgets</h3>
 
             {categoryCards.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-subtle bg-card/60 p-8 text-center">
+              <div className="rounded-2xl border border-dashed border-subtle bg-card/50 p-8 text-center">
                 <p className="text-sm font-medium text-foreground">No category budgets yet</p>
                 <p className="mt-1 text-xs text-muted">
                   Set limits for categories like Food, Commute, or Shopping to get alerts at 80%
@@ -292,64 +314,63 @@ export function BudgetsPage() {
                 </p>
               </div>
             ) : (
-              categoryCards.map(({ budget, categoryName, categoryIcon, categoryColor, progress }) => {
-                const styles = THRESHOLD_STYLES[progress.threshold];
-                return (
-                  <motion.div
-                    key={budget.id}
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="rounded-2xl border border-subtle bg-card p-4 shadow-sm dark:shadow-card-dark"
-                  >
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="flex min-w-0 items-center gap-3">
-                        <span
-                          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white"
-                          style={{ backgroundColor: categoryColor }}
-                        >
-                          <CategoryIcon name={categoryIcon} className="h-5 w-5" />
-                        </span>
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-semibold text-foreground">
-                            {categoryName}
-                          </p>
-                          <p className="font-mono text-xs tabular-nums text-muted">
-                            {formatAmt(progress.spentMinor)} / {formatAmt(progress.limitMinor)}
-                          </p>
+              <div className="fm-card divide-y divide-subtle overflow-hidden">
+                {categoryCards.map(({ budget, categoryName, categoryIcon, categoryColor, progress }) => {
+                  const styles = THRESHOLD_STYLES[progress.threshold];
+                  return (
+                    <div key={budget.id} className="p-4">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span
+                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white"
+                            style={{ backgroundColor: categoryColor }}
+                          >
+                            <CategoryIcon name={categoryIcon} className="h-4 w-4" />
+                          </span>
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-medium text-foreground">
+                              {categoryName}
+                            </p>
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[11px] tabular-nums text-muted">
+                              <span>
+                                {formatAmt(progress.spentMinor)} / {formatAmt(progress.limitMinor)}
+                              </span>
+                              <span aria-hidden="true">·</span>
+                              {renderRemainingLabel(progress.spentMinor, progress.limitMinor)}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <span className={`fm-badge font-mono tabular-nums ${styles.badge}`}>
+                            {progress.threshold === 'exceeded' && (
+                              <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                            )}
+                            {privacyBlur ? '••%' : `${Math.round(progress.percentage)}%`}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => openEdit(budget)}
+                            aria-label={`Edit ${categoryName} budget`}
+                            className="flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:bg-surface hover:text-foreground"
+                          >
+                            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
                         </div>
                       </div>
 
-                      <div className="flex shrink-0 items-center gap-2">
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-mono text-xs font-semibold tabular-nums ${styles.badge}`}
-                        >
-                          {progress.threshold === 'exceeded' && (
-                            <AlertTriangle className="h-3 w-3 animate-pulse" aria-hidden="true" />
-                          )}
-                          {Math.round(progress.percentage)}%
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => openEdit(budget)}
-                          aria-label={`Edit ${categoryName} budget`}
-                          className="rounded-lg p-1.5 text-muted hover:bg-surface hover:text-foreground"
-                        >
-                          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                        </button>
+                      <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-surface">
+                        <motion.div
+                          initial={{ width: 0 }}
+                          animate={{ width: `${Math.min(progress.percentage, 100)}%` }}
+                          transition={{ type: 'spring', stiffness: 140, damping: 22 }}
+                          className={`h-full rounded-full ${styles.bar}`}
+                        />
                       </div>
                     </div>
-
-                    <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-surface">
-                      <motion.div
-                        initial={{ width: 0 }}
-                        animate={{ width: `${Math.min(progress.percentage, 100)}%` }}
-                        transition={{ type: 'spring', stiffness: 120, damping: 20 }}
-                        className={`h-full rounded-full ${styles.bar}`}
-                      />
-                    </div>
-                  </motion.div>
-                );
-              })
+                  );
+                })}
+              </div>
             )}
           </div>
         </>
@@ -363,6 +384,6 @@ export function BudgetsPage() {
         editingBudget={editingBudget}
         defaultCategoryId={defaultCategoryId}
       />
-    </section>
+    </div>
   );
 }

@@ -400,15 +400,15 @@ export function QuickAddDrawer({
 
             {/* Mobile drag handle */}
             <div className="flex justify-center pt-2.5 sm:hidden" aria-hidden="true">
-              <div className="h-1.5 w-10 rounded-full bg-white/15" />
+              <div className="h-1 w-9 rounded-full bg-muted/30" />
             </div>
 
             {/* Header */}
-            <div className="flex items-center justify-between px-5 pb-3 pt-3 sm:pt-4">
-              <h2 id="quick-add-title" className="text-base font-semibold text-foreground">
+            <div className="flex items-center justify-between gap-2 px-5 pb-3 pt-3 sm:pt-4">
+              <h2 id="quick-add-title" className="text-heading text-foreground">
                 {editingTransaction ? 'Edit Transaction' : 'Quick Add'}
               </h2>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 {tab !== 'recurring' && (
                   <>
                     <input
@@ -423,7 +423,7 @@ export function QuickAddDrawer({
                     <button
                       type="button"
                       onClick={() => receiptInputRef.current?.click()}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-1 text-xs font-medium text-indigo-400 hover:bg-indigo-500/20"
+                      className="inline-flex h-8 items-center gap-1.5 rounded-control bg-indigo-500/10 px-2.5 text-xs font-medium text-indigo-600 transition-colors hover:bg-indigo-500/15 dark:text-indigo-400"
                     >
                       <Camera className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Scan Receipt</span>
@@ -434,7 +434,7 @@ export function QuickAddDrawer({
                   type="button"
                   onClick={onClose}
                   aria-label="Close quick add drawer"
-                  className="rounded-lg p-1.5 text-muted hover:bg-surface hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                  className="flex h-8 w-8 items-center justify-center rounded-control text-muted transition-colors hover:bg-surface hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -446,7 +446,7 @@ export function QuickAddDrawer({
               <div
                 role="tablist"
                 aria-label="Transaction type"
-                className="grid grid-cols-3 rounded-xl border border-subtle bg-surface/70 p-1"
+                className="grid grid-cols-3 rounded-control border border-subtle bg-surface p-1"
               >
                 {(['expense', 'income', 'recurring'] as const).map((item) => {
                   const active = tab === item;
@@ -459,7 +459,7 @@ export function QuickAddDrawer({
                       type="button"
                       aria-selected={active}
                       onClick={() => setTab(item)}
-                      className={`relative rounded-lg py-1.5 text-xs font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                      className={`relative rounded-lg py-1.5 text-xs font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60 ${
                         active ? 'text-foreground' : 'text-muted hover:text-foreground'
                       }`}
                     >
@@ -467,7 +467,7 @@ export function QuickAddDrawer({
                         <motion.span
                           layoutId="quick-add-segment"
                           transition={{ type: 'spring', stiffness: 460, damping: 34 }}
-                          className={`absolute inset-0 rounded-lg border border-subtle shadow-sm ${
+                          className={`absolute inset-0 rounded-lg shadow-sm ${
                             item === 'income'
                               ? 'bg-emerald-500/15'
                               : item === 'expense'
@@ -526,16 +526,16 @@ export function QuickAddDrawer({
                 </div>
               )}
 
-              {/* Oversized amount input */}
+              {/* Amount input */}
               <div
-                className={`relative flex items-center justify-center gap-1 rounded-2xl border bg-surface/50 px-4 py-3 transition-all ${
+                className={`relative flex items-center justify-center gap-1 rounded-2xl border bg-surface/50 px-4 py-3.5 transition-colors ${
                   ocrHighlighted.amount
-                    ? 'border-indigo-500 ring-2 ring-indigo-500/30'
+                    ? 'border-indigo-500 ring-2 ring-indigo-500/25'
                     : 'border-subtle'
                 }`}
               >
                 {ocrHighlighted.amount && (
-                  <span className="absolute right-2.5 top-2 inline-flex items-center gap-1 rounded-full bg-indigo-500/15 px-2 py-0.5 text-[10px] font-medium text-indigo-400">
+                  <span className="absolute right-2.5 top-2 inline-flex items-center gap-1 rounded-full bg-indigo-500/15 px-2 py-0.5 text-[10px] font-medium text-indigo-600 dark:text-indigo-400">
                     <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
                     Scanned
                   </span>
@@ -555,7 +555,7 @@ export function QuickAddDrawer({
                   placeholder="0.00"
                   value={amountRaw}
                   onChange={(e) => handleAmountChange(e.target.value)}
-                  className="w-full max-w-[16rem] bg-transparent text-center font-mono text-4xl font-bold tabular-nums text-foreground placeholder:text-muted/40 focus:outline-none"
+                  className="w-full max-w-[16rem] bg-transparent text-center font-mono text-3xl font-semibold tabular-nums text-foreground placeholder:text-muted/40 focus:outline-none sm:text-4xl"
                 />
               </div>
 

@@ -1,5 +1,5 @@
 import { CURRENCY_CONFIG, type UserProfile } from '@finmanager/shared';
-import { LogOut, Settings } from 'lucide-react';
+import { ChevronUp, LogOut, Settings } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { UserAvatar } from '../ui/UserAvatar';
@@ -48,7 +48,7 @@ export function AccountMenu({
   }, [open]);
 
   const menuPositionClass =
-    placement === 'top' ? 'bottom-full left-0 mb-2' : 'left-0 top-12';
+    placement === 'top' ? 'bottom-full left-0 mb-2' : 'left-0 top-11';
 
   return (
     <div ref={containerRef} className="relative min-w-0">
@@ -58,16 +58,30 @@ export function AccountMenu({
         aria-label={triggerAriaLabel}
         aria-expanded={open}
         aria-haspopup="menu"
-        className={`flex min-w-0 items-center gap-2.5 text-left transition-opacity hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
-          showDetailsInTrigger ? 'w-full rounded-xl p-1' : 'rounded-full'
+        className={`flex min-w-0 items-center gap-2.5 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60 ${
+          showDetailsInTrigger
+            ? 'w-full rounded-control p-1.5 hover:bg-surface'
+            : 'rounded-full hover:opacity-90'
         }`}
       >
-        <UserAvatar user={user} />
+        <UserAvatar user={user} sizeClass={showDetailsInTrigger ? 'h-8 w-8 text-xs' : 'h-7 w-7 text-[11px]'} />
         {showDetailsInTrigger && (
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-xs font-medium text-foreground">{user.name}</p>
-            <p className="truncate text-[11px] text-muted">{user.email}</p>
-          </div>
+          <>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-xs font-medium text-foreground leading-tight">
+                {user.name}
+              </p>
+              <p className="truncate text-[11px] text-muted leading-tight mt-0.5">
+                {user.email}
+              </p>
+            </div>
+            <ChevronUp
+              className={`h-3.5 w-3.5 shrink-0 text-muted transition-transform duration-150 ${
+                open ? 'rotate-180' : ''
+              }`}
+              aria-hidden="true"
+            />
+          </>
         )}
       </button>
 
@@ -75,27 +89,31 @@ export function AccountMenu({
         <div
           role="menu"
           aria-label="Account menu"
-          className={`absolute ${menuPositionClass} z-40 w-64 rounded-2xl border border-subtle bg-card p-3 shadow-xl dark:shadow-card-dark`}
+          className={`absolute ${menuPositionClass} z-40 w-60 rounded-2xl border border-subtle bg-card p-2 shadow-lg dark:shadow-card-dark`}
         >
-          <div className="flex items-center gap-2.5 border-b border-subtle pb-3">
-            <UserAvatar user={user} />
+          <div className="flex items-center gap-2.5 border-b border-subtle px-2 pb-2.5 pt-1">
+            <UserAvatar user={user} sizeClass="h-8 w-8 text-xs" />
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium text-foreground">{user.name}</p>
-              <p className="truncate text-xs text-muted">{user.email}</p>
-              <p className="mt-0.5 font-mono text-[11px] text-muted">
+              <p className="truncate text-sm font-medium text-foreground leading-tight">
+                {user.name}
+              </p>
+              <p className="truncate text-xs text-muted leading-tight mt-0.5">
+                {user.email}
+              </p>
+              <p className="mt-1 font-mono text-[10px] text-muted">
                 {currencyCode} {currencySymbol}
               </p>
             </div>
           </div>
 
-          <div className="mt-2 space-y-1">
+          <div className="mt-1.5 space-y-0.5">
             <Link
               to="/settings"
               role="menuitem"
               onClick={() => setOpen(false)}
-              className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              className="flex w-full items-center gap-2.5 rounded-control px-2.5 py-2 text-sm font-medium text-foreground transition-colors hover:bg-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60"
             >
-              <Settings className="h-4 w-4 text-indigo-400" aria-hidden="true" />
+              <Settings className="h-4 w-4 text-muted" aria-hidden="true" />
               <span>Settings</span>
             </Link>
 
@@ -106,7 +124,7 @@ export function AccountMenu({
                 setOpen(false);
                 onLogout();
               }}
-              className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-rose-400 transition-colors hover:bg-rose-500/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+              className="flex w-full items-center gap-2.5 rounded-control px-2.5 py-2 text-sm font-medium text-rose-600 transition-colors hover:bg-rose-500/10 dark:text-rose-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/60"
             >
               <LogOut className="h-4 w-4" aria-hidden="true" />
               <span>Sign out</span>

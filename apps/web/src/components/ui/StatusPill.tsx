@@ -13,26 +13,28 @@ const STATUS_META: Record<
   {
     label: string;
     pillClass: string;
+    dotClass: string;
     Icon: typeof CheckCircle2;
     spin?: boolean;
   }
 > = {
   synced: {
     label: 'Synced',
-    pillClass:
-      'border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400',
+    pillClass: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400',
+    dotClass: 'bg-emerald-500',
     Icon: CheckCircle2,
   },
   syncing: {
     label: 'Syncing',
-    pillClass:
-      'border-amber-500/20 bg-amber-500/10 text-amber-600 dark:text-amber-400',
+    pillClass: 'bg-amber-500/10 text-amber-600 dark:text-amber-400',
+    dotClass: 'bg-amber-500',
     Icon: RefreshCw,
     spin: true,
   },
   offline: {
     label: 'Offline',
-    pillClass: 'border-rose-500/20 bg-rose-500/10 text-rose-600 dark:text-rose-400',
+    pillClass: 'bg-rose-500/10 text-rose-600 dark:text-rose-400',
+    dotClass: 'bg-rose-500',
     Icon: CloudOff,
   },
 };
@@ -56,15 +58,17 @@ export function StatusPill({ status, compact = false }: StatusPillProps) {
             ? `${pending} pending change${pending === 1 ? '' : 's'} — click to sync`
             : `Status: ${meta.label} — click to sync`
       }
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${meta.pillClass}`}
+      className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full text-xs font-medium transition-opacity hover:opacity-85 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60 ${
+        compact ? 'h-8 w-8 p-0' : 'h-7 px-2.5'
+      } ${meta.pillClass}`}
     >
       <Icon
         className={`h-3.5 w-3.5 shrink-0 ${meta.spin ? 'animate-spin' : ''}`}
         aria-hidden="true"
       />
-      {!compact && <span>{meta.label}</span>}
-      {pending > 0 && (
-        <span className="inline-flex min-w-[18px] items-center justify-center rounded-full bg-current/15 px-1 font-mono text-[10px] font-semibold tabular-nums">
+      {!compact && <span className="leading-none">{meta.label}</span>}
+      {!compact && pending > 0 && (
+        <span className="inline-flex min-w-[16px] items-center justify-center rounded-full bg-current/15 px-1 font-mono text-[10px] font-semibold leading-none tabular-nums">
           {pending}
         </span>
       )}

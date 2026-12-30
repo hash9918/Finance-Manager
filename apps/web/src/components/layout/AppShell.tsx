@@ -43,7 +43,7 @@ export function AppShell({ children }: AppShellProps) {
   }, []);
 
   return (
-    <div className="relative flex min-h-dvh bg-canvas text-foreground">
+    <div className="relative flex min-h-dvh w-full max-w-full overflow-x-clip bg-canvas text-foreground">
       <DesktopSidebar
         collapsed={sidebarCollapsed}
         onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
@@ -54,7 +54,7 @@ export function AppShell({ children }: AppShellProps) {
       <div className="relative z-10 flex min-w-0 flex-1 flex-col">
         <MobileHeader onOpenSearch={() => setSearchOpen(true)} />
 
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-28 pt-5 sm:px-6 lg:px-8 lg:pb-10 lg:pt-8">
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-4 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] pl-safe pr-safe sm:px-6 sm:pt-5 lg:px-8 lg:pb-10 lg:pt-8">
           {children}
         </main>
 

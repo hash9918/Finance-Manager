@@ -14,9 +14,9 @@ export function BottomNav({ onNewTransaction }: BottomNavProps) {
   return (
     <nav
       aria-label="Mobile navigation"
-      className="fixed inset-x-0 bottom-0 z-30 border-t border-subtle bg-card/85 pb-safe backdrop-blur-xl lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-30 border-t border-subtle bg-card/90 pb-safe backdrop-blur-md lg:hidden"
     >
-      <div className="mx-auto grid h-16 max-w-lg grid-cols-5 items-center px-2">
+      <div className="mx-auto grid h-16 max-w-lg grid-cols-5 items-center px-1 pl-safe pr-safe sm:px-3">
         {leftTabs.map((tab) => (
           <MobileNavItem key={tab.id} tab={tab} />
         ))}
@@ -26,9 +26,9 @@ export function BottomNav({ onNewTransaction }: BottomNavProps) {
             type="button"
             onClick={onNewTransaction}
             aria-label="New transaction"
-            className="-mt-6 flex h-13 w-13 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 p-3.5 text-white shadow-glow-brand ring-4 ring-canvas transition-transform active:scale-95 focus:outline-none focus-visible:ring-indigo-400"
+            className="-mt-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-600 text-white shadow-fab transition-transform duration-150 active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 focus-visible:ring-offset-2 focus-visible:ring-offset-card dark:bg-indigo-500"
           >
-            <Plus className="h-6 w-6" aria-hidden="true" />
+            <Plus className="h-5 w-5 stroke-[2.25]" aria-hidden="true" />
           </button>
         </div>
 
@@ -48,8 +48,10 @@ function MobileNavItem({ tab }: { tab: (typeof NAV_TABS)[number] }) {
       to={tab.to}
       end={tab.to === '/'}
       className={({ isActive }) =>
-        `relative flex flex-col items-center justify-center gap-1 py-1.5 text-[11px] font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded-xl ${
-          isActive ? 'text-foreground' : 'text-muted hover:text-foreground'
+        `relative flex min-h-[48px] flex-col items-center justify-center gap-1 rounded-xl px-1 py-1 text-[11px] font-medium leading-none transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/60 ${
+          isActive
+            ? 'text-indigo-600 dark:text-indigo-400'
+            : 'text-muted hover:text-foreground'
         }`
       }
     >
@@ -58,12 +60,12 @@ function MobileNavItem({ tab }: { tab: (typeof NAV_TABS)[number] }) {
           {isActive && (
             <motion.span
               layoutId="mobile-active-tab"
-              transition={{ type: 'spring', stiffness: 450, damping: 35 }}
-              className="absolute inset-x-2 top-0.5 h-0.5 rounded-full bg-gradient-to-r from-indigo-500 to-violet-600"
+              transition={{ type: 'spring', stiffness: 460, damping: 36 }}
+              className="absolute inset-x-3 top-0 h-[2px] rounded-full bg-indigo-600 dark:bg-indigo-400"
             />
           )}
-          <Icon className="h-5 w-5" aria-hidden="true" />
-          <span>{tab.label}</span>
+          <Icon className="h-[19px] w-[19px]" aria-hidden="true" />
+          <span className="truncate max-w-full">{tab.label}</span>
         </>
       )}
     </NavLink>

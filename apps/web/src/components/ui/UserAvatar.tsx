@@ -22,7 +22,7 @@ export function UserAvatar({ user, sizeClass = 'h-8 w-8 text-xs' }: UserAvatarPr
         src={user.avatarUrl}
         alt={user.name}
         onError={() => setImgError(true)}
-        className={`${sizeClass} shrink-0 rounded-full object-cover ring-2 ring-white/10`}
+        className={`${sizeClass} shrink-0 rounded-full object-cover ring-1 ring-black/10 dark:ring-white/10`}
       />
     );
   }
@@ -30,7 +30,7 @@ export function UserAvatar({ user, sizeClass = 'h-8 w-8 text-xs' }: UserAvatarPr
   return (
     <div
       aria-label={user.name}
-      className={`${sizeClass} flex shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 font-semibold text-white ring-2 ring-white/10`}
+      className={`${sizeClass} flex shrink-0 items-center justify-center rounded-full bg-indigo-600 font-semibold text-white dark:bg-indigo-500`}
     >
       {getInitials(user.name)}
     </div>
