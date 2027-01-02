@@ -9,6 +9,18 @@ import { CategoryIcon } from '../ui/CategoryIcon';
 import { MoneyText } from '../ui/MoneyText';
 import { Skeleton } from '../ui/Skeleton';
 
+function formatTxDateTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso.slice(0, 10);
+  return new Intl.DateTimeFormat('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  }).format(date);
+}
+
 interface LedgerGroup {
   dateKey: string;
   incomeMinor: number;
@@ -165,36 +177,37 @@ export function CalendarTimeline({
                 </div>
               )}
 
-              {/* Compact single-line 44-48px rows */}
+              {/* Transaction rows with category, date & time */}
               <ul className="divide-y divide-subtle">
                 {group.items.map((tx) => {
                   const cat = categoryMap.get(tx.categoryId);
                   const catName = cat?.name ?? 'Uncategorized';
                   const title = tx.description?.trim() || catName;
+                  const dateTimeLabel = formatTxDateTime(tx.occurredAt);
 
                   return (
                     <li
                       key={tx.id}
-                      className="group flex min-h-[46px] items-center justify-between gap-2.5 py-1.5 sm:gap-4"
+                      className="group flex min-h-[54px] items-center justify-between gap-2.5 py-2 sm:gap-4"
                     >
-                      {/* [Small icon] [Description / Category] */}
+                      {/* [Small icon] [Description + Category · Date, Time] */}
                       <div className="flex min-w-0 flex-1 items-center gap-2.5">
                         <span
-                          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-white"
+                          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-white"
                           style={{ backgroundColor: cat?.color ?? '#64748B' }}
                         >
                           <CategoryIcon name={cat?.icon ?? 'Tag'} className="h-3.5 w-3.5" />
                         </span>
 
-                        <div className="flex min-w-0 flex-1 items-baseline gap-2">
-                          <span className="truncate text-[13px] font-medium text-foreground">
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-[13px] font-medium text-foreground leading-tight">
                             {title}
-                          </span>
-                          {tx.description?.trim() && (
-                            <span className="hidden truncate text-[11px] text-subtle sm:inline">
-                              {catName}
-                            </span>
-                          )}
+                          </p>
+                          <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-muted leading-tight">
+                            <span className="truncate font-medium text-subtle">{catName}</span>
+                            <span aria-hidden="true">·</span>
+                            <span className="shrink-0 tabular-nums">{dateTimeLabel}</span>
+                          </p>
                         </div>
                       </div>
 

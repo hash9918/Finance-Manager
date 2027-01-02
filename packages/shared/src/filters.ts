@@ -149,6 +149,14 @@ export function groupTransactionsByDate<
     group.netMinor = group.incomeMinor - group.expenseMinor;
   }
 
+  for (const group of map.values()) {
+    group.items.sort((a, b) => {
+      const diff = new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime();
+      if (diff !== 0) return diff;
+      return b.occurredAt.localeCompare(a.occurredAt);
+    });
+  }
+
   return Array.from(map.values()).sort((a, b) => b.dateKey.localeCompare(a.dateKey));
 }
 

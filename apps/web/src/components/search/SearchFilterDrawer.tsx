@@ -523,9 +523,15 @@ export function SearchFilterDrawer({ open, onClose }: SearchFilterDrawerProps) {
                               <p className="truncate text-xs font-medium text-foreground">
                                 {tx.description || cat?.name || 'Transaction'}
                               </p>
-                              <p className="text-[11px] text-muted">
+                              <p className="text-[11px] text-muted tabular-nums">
                                 {cat?.name ?? 'Uncategorized'} · {tx.paymentMode} ·{' '}
-                                {tx.occurredAt.slice(0, 10)}
+                                {new Intl.DateTimeFormat('en-IN', {
+                                  day: 'numeric',
+                                  month: 'short',
+                                  hour: 'numeric',
+                                  minute: '2-digit',
+                                  hour12: true,
+                                }).format(new Date(tx.occurredAt))}
                               </p>
                             </div>
                           </div>

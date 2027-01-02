@@ -18,21 +18,38 @@ interface RecentTransactionsProps {
   isLoading: boolean;
 }
 
-function formatRelativeDate(iso: string, todayKey: string): string {
+function formatRelativeDateTime(iso: string, todayKey: string): string {
   const dateKey = toLocalDateKey(iso, 'Asia/Kolkata');
-  if (dateKey === todayKey) return 'Today';
+  const dateObj = new Date(iso);
+  const timeStr = Number.isNaN(dateObj.getTime())
+    ? ''
+    : new Intl.DateTimeFormat('en-IN', {
+        hour: 'numeric',
+        minute: '2-digit',
+        hour12: true,
+      }).format(dateObj);
 
-  const todayMs = Date.parse(`${todayKey}T00:00:00Z`);
-  const txMs = Date.parse(`${dateKey}T00:00:00Z`);
-  const diffDays = Math.round((todayMs - txMs) / 86_400_000);
-  if (diffDays === 1) return 'Yesterday';
-  if (diffDays > 1 && diffDays < 7) return `${diffDays}d ago`;
+  let dateStr: string;
+  if (dateKey === todayKey) {
+    dateStr = 'Today';
+  } else {
+    const todayMs = Date.parse(`${todayKey}T00:00:00Z`);
+    const txMs = Date.parse(`${dateKey}T00:00:00Z`);
+    const diffDays = Math.round((todayMs - txMs) / 86_400_000);
+    if (diffDays === 1) {
+      dateStr = 'Yesterday';
+    } else if (diffDays > 1 && diffDays < 7) {
+      dateStr = `${diffDays}d ago`;
+    } else {
+      dateStr = new Intl.DateTimeFormat('en-IN', {
+        day: 'numeric',
+        month: 'short',
+        timeZone: 'UTC',
+      }).format(new Date(txMs));
+    }
+  }
 
-  return new Intl.DateTimeFormat('en-IN', {
-    day: 'numeric',
-    month: 'short',
-    timeZone: 'UTC',
-  }).format(new Date(txMs));
+  return timeStr ? `${dateStr}, ${timeStr}` : dateStr;
 }
 
 export function RecentTransactions({
@@ -55,7 +72,7 @@ export function RecentTransactions({
   const recent = useMemo(() => {
     return transactions
       .filter((tx) => tx.deletedAt === null)
-      .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
+      .sort((a, b) => new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime())
       .slice(0, 6);
   }, [transactions]);
 
@@ -127,8 +144,8 @@ export function RecentTransactions({
                     <p className="mt-0.5 flex items-center gap-1.5 truncate text-[11px] text-subtle leading-tight">
                       <span className="truncate">{catName}</span>
                       <span aria-hidden="true">·</span>
-                      <span className="shrink-0">
-                        {formatRelativeDate(tx.occurredAt, todayKey)}
+                      <span className="shrink-0 tabular-nums">
+                        {formatRelativeDateTime(tx.occurredAt, todayKey)}
                       </span>
                     </p>
                   </div>

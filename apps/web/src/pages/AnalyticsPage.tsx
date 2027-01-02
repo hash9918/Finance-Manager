@@ -447,9 +447,9 @@ export function AnalyticsPage() {
                 </div>
               ) : (
                 <div className="mt-4 grid grid-cols-1 items-center gap-5 sm:grid-cols-5">
-                  <div className="relative h-56 sm:col-span-2">
+                  <div className="relative h-60 sm:col-span-2 sm:h-56">
                     <ResponsiveContainer width="100%" height="100%">
-                      <PieChart>
+                      <PieChart style={{ shapeRendering: 'geometricPrecision' }}>
                         <defs>
                           {donutData.map((item, idx) => (
                             <linearGradient
@@ -461,7 +461,7 @@ export function AnalyticsPage() {
                               y2="1"
                             >
                               <stop offset="0%" stopColor={item.color} stopOpacity={1} />
-                              <stop offset="100%" stopColor={item.gradEnd} stopOpacity={0.85} />
+                              <stop offset="100%" stopColor={item.gradEnd} stopOpacity={1} />
                             </linearGradient>
                           ))}
                         </defs>
@@ -469,12 +469,13 @@ export function AnalyticsPage() {
                           data={donutData}
                           dataKey="amountMinor"
                           nameKey="name"
-                          innerRadius={52}
-                          outerRadius={82}
-                          paddingAngle={3}
-                          cornerRadius={8}
-                          stroke="rgba(9,9,11,0.22)"
-                          strokeWidth={1.5}
+                          cx="50%"
+                          cy="50%"
+                          innerRadius="60%"
+                          outerRadius="88%"
+                          paddingAngle={2.5}
+                          cornerRadius={5}
+                          stroke="none"
                           onClick={(_data, index) => {
                             const clickedId = donutData[index]?.categoryId;
                             if (!clickedId) return;

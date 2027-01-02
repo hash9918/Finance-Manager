@@ -36,6 +36,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { UserAvatar } from '../components/ui/UserAvatar';
 import { useAuth } from '../contexts/useAuth';
 import { usePrivacy } from '../contexts/usePrivacy';
@@ -109,6 +110,8 @@ export function PortabilityPage() {
   const [restoreStage, setRestoreStage] = useState<'idle' | 'uploading' | 'syncing' | 'done'>(
     'idle',
   );
+  const [showRestoreConfirmModal, setShowRestoreConfirmModal] = useState(false);
+  const [showDeleteConfirmModal, setShowDeleteConfirmModal] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
 
   const bounds = useMemo(() => {
@@ -374,6 +377,15 @@ export function PortabilityPage() {
     }
   };
 
+  const handleRequestRestore = () => {
+    if (!parsedBackup) return;
+    if (restoreMode === 'overwrite' && confirmOverwriteText !== 'RESTORE') {
+      toast.error('Type RESTORE to confirm overwrite');
+      return;
+    }
+    setShowRestoreConfirmModal(true);
+  };
+
   const handleConfirmRestore = async () => {
     if (!parsedBackup) return;
     if (restoreMode === 'overwrite' && confirmOverwriteText !== 'RESTORE') {
@@ -381,6 +393,7 @@ export function PortabilityPage() {
       return;
     }
 
+    setShowRestoreConfirmModal(false);
     setIsBusy(true);
     setRestoreStage('uploading');
     try {
@@ -430,16 +443,27 @@ export function PortabilityPage() {
     }
   };
 
+  const handleRequestDeleteAccount = () => {
+    if (deleteConfirmText !== 'DELETE') return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      toast.error('Deleting your account requires an internet connection');
+      return;
+    }
+    setShowDeleteConfirmModal(true);
+  };
+
   const handleDeleteAccount = async () => {
     if (deleteConfirmText !== 'DELETE') return;
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       toast.error('Deleting your account requires an internet connection');
+      setShowDeleteConfirmModal(false);
       return;
     }
 
     setIsBusy(true);
     try {
       await deleteAccount();
+      setShowDeleteConfirmModal(false);
       toast.success('Your account and all data have been permanently deleted');
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Failed to delete account');
@@ -845,7 +869,7 @@ export function PortabilityPage() {
                   disabled={
                     isBusy || (restoreMode === 'overwrite' && confirmOverwriteText !== 'RESTORE')
                   }
-                  onClick={() => void handleConfirmRestore()}
+                  onClick={handleRequestRestore}
                   className="w-full rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-semibold text-white transition-opacity hover:bg-emerald-500 disabled:opacity-50"
                 >
                   {restoreStage === 'uploading'
@@ -1159,7 +1183,7 @@ export function PortabilityPage() {
               <button
                 type="button"
                 disabled={isBusy || deleteConfirmText !== 'DELETE'}
-                onClick={() => void handleDeleteAccount()}
+                onClick={handleRequestDeleteAccount}
                 className="inline-flex w-full items-center justify-center gap-1.5 rounded-control bg-rose-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-rose-500 disabled:opacity-40"
               >
                 <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1169,6 +1193,54 @@ export function PortabilityPage() {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={showRestoreConfirmModal && Boolean(parsedBackup)}
+        title={
+          restoreMode === 'overwrite'
+            ? 'Final warning: Overwrite all existing data?'
+            : 'Confirm data restore?'
+        }
+        description={
+          restoreMode === 'overwrite'
+            ? 'This will soft-delete all existing transactions, categories, and budgets in your account and replace them with the selected backup.'
+            : 'This will merge the selected backup into your existing account data and sync changes to your devices.'
+        }
+        details={
+          parsedBackup
+            ? [
+                `Mode: ${restoreMode === 'overwrite' ? 'Overwrite (replaces current records)' : 'Merge (keeps existing records, skips duplicates)'}`,
+                `Backup contents: ${parsedBackup.transactions.length} transactions, ${parsedBackup.categories.length} categories, ${parsedBackup.budgets.length} budgets`,
+                ...(restoreMode === 'overwrite'
+                  ? ['Existing data not present in this backup will be removed from active views.']
+                  : []),
+              ]
+            : undefined
+        }
+        confirmLabel={
+          restoreMode === 'overwrite' ? 'Yes, overwrite & restore' : 'Yes, merge & restore'
+        }
+        tone={restoreMode === 'overwrite' ? 'danger' : 'warning'}
+        isBusy={isBusy}
+        onConfirm={() => void handleConfirmRestore()}
+        onCancel={() => setShowRestoreConfirmModal(false)}
+      />
+
+      <ConfirmDialog
+        open={showDeleteConfirmModal}
+        title="Final warning: Permanently delete account?"
+        description="You are about to permanently delete your FinManager account. This action is immediate and irreversible."
+        details={[
+          `Account: ${user?.email ?? 'Current account'}`,
+          'All transactions, budgets, recurring rules, and custom categories will be permanently erased.',
+          'All active sessions and local offline data on this device will be removed.',
+        ]}
+        confirmLabel="Yes, permanently delete account"
+        tone="danger"
+        isBusy={isBusy}
+        onConfirm={() => void handleDeleteAccount()}
+        onCancel={() => setShowDeleteConfirmModal(false)}
+      />
     </section>
   );
 }

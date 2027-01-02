@@ -121,4 +121,34 @@ describe('filterTransactions', () => {
     });
     expect(monthSummary['2026-12-15']?.hasIncome).toBe(true);
   });
+
+  it('orders transactions within the same day by occurredAt time descending', () => {
+    const sameDay = [
+      {
+        id: 'morning',
+        type: 'expense' as const,
+        amountMinor: 1000,
+        occurredAt: '2026-12-20T08:15:00.000Z',
+        deletedAt: null,
+      },
+      {
+        id: 'evening',
+        type: 'expense' as const,
+        amountMinor: 2500,
+        occurredAt: '2026-12-20T19:45:00.000Z',
+        deletedAt: null,
+      },
+      {
+        id: 'afternoon',
+        type: 'income' as const,
+        amountMinor: 5000,
+        occurredAt: '2026-12-20T13:30:00.000Z',
+        deletedAt: null,
+      },
+    ];
+
+    const groups = groupTransactionsByDate(sameDay);
+    expect(groups).toHaveLength(1);
+    expect(groups[0]?.items.map((t) => t.id)).toEqual(['evening', 'afternoon', 'morning']);
+  });
 });
